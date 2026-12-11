@@ -115,16 +115,24 @@ def calc_Lv(
     return Lv_t
 
 
-#get addtional data
+# get additional data of smartflux for flux corrections etc. for single days
 def get_additional_data(
-        folder = r"D:\HEFEXIII\Tower\L3\no_sectorwise",
-        file = r"metek_L3_20Hz_smartflux.nc"
+        date_str,
+        folder=r"D:\HEFEXIII\Tower\L3\sectorwise_4sec\daily_files",
+        file_prefix="smartflux_L3_20Hz_30min",
+        window="30min"
 ):
+    filepath = Path(folder) / f"{file_prefix}_{date_str}.nc"
     
-    ds_orig = xr.open_dataset(Path(folder) / file)
-    print("Additional data for flux corrections loaded...")
+    if not filepath.exists():
+        print(f"No smartflux file found for {date_str} --> skipping flux correction")
+        return None
     
-    return ds_orig
+    ds_moisture = xr.open_dataset(filepath)
+    print(f"Additional data for flux corrections loaded for {date_str}...")
+    
+    return ds_moisture
+
 
 #dynamic sensible heat flux
 def calc_dynamic_sensible_heat(
@@ -144,27 +152,37 @@ def calc_dynamic_latent_heat(
 
 #main flux correction function
 def correct_fluxes(
-        ds_flux, var_moisture_flux = "wq", var_temperature_flux = "wT",
-        var_WPL_moisture = "wrho_v"
+        ds_flux, window, date_str, ds_moisture = None, var_moisture_flux = "wq", var_temperature_flux = "wT",
+        var_WPL_moisture = "wrho_v", var_total_air_density = "rho_ideal"
         ):
     
-    ds_orig = get_additional_data()
-    
-    ds_orig = ds_orig.sel(time = slice(ds_flux.time[0], ds_flux.time[-1]))
+    if ds_moisture is None:
+        #load dataset with moisture variables
+        ds_moisture = get_additional_data(date_str=date_str, window=window)
+        
+        # no smartflux file available for this day --> skip correction
+        if ds_moisture is None:
+            return ds_flux
+        
+        ds_moisture = ds_moisture.sel(time=slice(ds_flux.time[0], ds_flux.time[-1]))
     
     #unit check
-    if ds_orig["rho_v"].mean() > 1:
-        ds_orig["rho_v"] = ds_orig["rho_v"] / 1000
+    if ds_moisture["rho_v"].mean() > 1:
+        ds_moisture["rho_v"] = ds_moisture["rho_v"] / 1000
     
     #calculate needed mean values
-    #ds_orig["rho"] = ds_orig["p"]*100 / ((ds_orig["Tair"]+273.15) * Rd)
-    ds_orig["rho"] = ds_orig["rho_v"] + ds_orig["rho_d"] 
-    rho_v_mean = ds_orig["rho_v"].resample(time = "30min", label = "right", 
+    #ds_moisture["rho"] = ds_moisture["p"]*100 / ((ds_moisture["Tair"]+273.15) * Rd)
+    if var_total_air_density is None:
+        var_total_air_density = "rho"
+        ds_moisture[var_total_air_density] = ds_moisture["rho_v"] + ds_moisture["rho_d"] 
+        
+    rho_v_mean = ds_moisture["rho_v"].resample(time = window, label = "right", 
                                            closed = "right").mean() 
-    rho_d_mean = ds_orig["rho_d"].resample(time = "30min", label = "right", 
+    rho_d_mean = ds_moisture["rho_d"].resample(time = window, label = "right", 
                                            closed = "right").mean()
-    rho_mean = ds_orig["rho"].resample(time = "30min", label = "right", 
-                                       closed = "right").mean()
+    rho_mean = ds_moisture[var_total_air_density].resample(time = window, 
+                                                       label = "right", 
+                                                       closed = "right").mean()
     
     
     #calculate flux corrections
@@ -203,10 +221,17 @@ def correct_fluxes(
 
 #helper function which adds dynamic sensible heat calculated with 1m data to other levels
 def add_dynamic_sensible_heat(
-        wT, smartflux_datapath, window
+        wT, date_str, window, var_total_air_density = "rho_ideal"
 ):
     
-    ds_smart = xr.open_dataset(smartflux_datapath)
+    ds_smart = get_additional_data(date_str=date_str, window=window)
+    
+    if ds_smart is None:
+        return xr.full_like(wT, np.nan)
+    
+    #check spec. humidity units
+    if ds_smart["q"].mean() > 1:
+        ds_smart["q"] = ds_smart["q"] / 1000
     
     #check density units
     if ds_smart["rho_v"].mean() > 2:
@@ -215,12 +240,16 @@ def add_dynamic_sensible_heat(
     if ds_smart["rho_d"].mean() > 2:
         ds_smart["rho_d"] = ds_smart["rho_d"] / 1000
         
-    #check spec. humidity units
-    if ds_smart["q"].mean() > 1:
-        ds_smart["q"] = ds_smart["q"] / 1000
-    
-    #air_density
-    rho = ds_smart["rho_v"] + ds_smart["rho_d"]
+    #check also for total air density (if exists)
+    if var_total_air_density is not None:
+        if ds_smart[var_total_air_density].mean() > 2:
+            ds_smart[var_total_air_density] = ds_smart[var_total_air_density] / 1000
+            
+        rho = ds_smart[var_total_air_density]
+        
+    else:
+        #calculate from moist and dry air_density
+        rho = ds_smart["rho_v"] + ds_smart["rho_d"]
     
     #specific heat
     cp = calc_spec_heat(ds_smart["q"])

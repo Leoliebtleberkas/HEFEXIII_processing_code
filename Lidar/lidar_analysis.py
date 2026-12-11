@@ -7,6 +7,7 @@ Created on Tue Sep  1 09:28:52 2026
 
 #import packages
 import xarray as xr
+import pandas as pd
 from pathlib import Path
 import os
 os.chdir(r"C:\Users\leopo\PhD\glacier_space\HEFEXIII_processing_code\Lidar")
@@ -22,6 +23,19 @@ ds_lidar = xr.open_dataset(folder / r"lidar_36m_10min.nc")
 #%% time height plot
 #case study: 09.08.2025
 ds_casestudy = ds_lidar.sel(time = slice("2025-08-09", "2025-08-10"))
+ds_casestudy["alt"] = ds_casestudy["alt"] - 2720
+#alt to height above surface
+
+timemarkers = [
+    pd.Timestamp("2025-08-09 12:00"),
+    pd.Timestamp("2025-08-09 16:00"),
+    pd.Timestamp("2025-08-10 03:00"),
+    pd.Timestamp("2025-08-10 16:00"),
+]
+sunrise_sunset = {
+    "theoretical": [("04:00", "18:40")],
+    "actual":      [("06:00", "16:00")]
+}
 
 #----settings horwind-----
 output_path = Path(r"D:\HEFEXIII\plots\Lidar\combined\case_study")
@@ -32,10 +46,11 @@ filled_contour_kwargs = {"levels":[0, 20], "spacing":1,
                          }
 
 plot_timeheight(ds_casestudy, height_var = "alt", filled_contour_var = "spd",
-            plot_output = output_path, file_format = "pdf",
-            barbs = True, barb_unit="m/s",
+            plot_output = output_path, file_format = "png",
+            barbs = True, barb_unit="m/s", pivot = "middle",
+            timemarkers = timemarkers, sunrise_sunset = sunrise_sunset,
             plot_kwargs = plot_kwargs, contourf_kwargs = filled_contour_kwargs,
-            ymin = 2720, ymax = 3720, additional_info=True,
+            ymin = 0, ymax = 1000, additional_info=True,
             barb_step_time = 6, barb_step_alt = 2)
 
 

@@ -9,6 +9,7 @@ Created on Mon Feb  9 10:43:21 2026
 import xarray as xr
 import numpy as np
 import pandas as pd
+import re
 from pathlib import Path
 from matplotlib import pyplot as plt
 from metpy.calc import wind_direction
@@ -16,11 +17,23 @@ from metpy.units import units
 import os
 os.chdir(r"C:\Users\leopo\PhD\glacier_space\HEFEXIII_processing_code\helper_functions")
 #from helper_functions import despiking
-from quality_control import threshold_correction, despiking, remove_fragmentary_data
+from quality_control import (threshold_correction, despiking, 
+                             remove_fragmentary_data, check_nan_freq)
+from postprocess_plots import plot_nan_freq
 from calculation_functions import (water_vapour_pressure_from_moistdensity,
                                    specific_humidity_from_mixing_ratio,
                                    dry_air_density,
                                    mixing_ratio_from_watervapour)
+
+#%% if needed: wind sectors for sectorwise planar fit 
+# --> matches flow distribution and topography at HEF
+sectors = {
+    "0.5": [(5, 95), (95, 145), (145, 235), (235, 5)],
+    "1": [(5, 95), (95, 145), (145, 235), (235, 5)],
+    "3.0": [(5, 95), (95, 145), (145, 235), (235, 5)],
+    "5.0": [(5, 95), (95, 145), (145, 235), (235, 5)],
+    "8.5": [(5, 95), (95, 145), (145, 235), (235, 5)],
+}
 
 #%% plot functions for 3d-plane
 # Define an event handler function. It takes an event object. This function will 
@@ -70,7 +83,7 @@ def plot_pf_plane(ds_unrot_wind, b0, b1, b2, output_path):
     ax.plot_surface(u_plane, v_plane, w_plane, alpha=0.4, cmap='viridis', label='Regression Plane')
         
     # Set the initial elevation and azimut angles
-    ax.view_init(elev=10, azim=110)
+    ax.view_init(elev=0, azim=180)
         
     # Add the points to the plane
     for i in range(len(ds_unrot_wind.time)):
@@ -449,7 +462,9 @@ def select_sector(ds, sector):
         raise ValueError("sector has zero width!!!")
     
     #calculate wind direction
-    wdir = (np.degrees(np.arctan2(ds["u"], ds["v"])) + 360) % 360
+    wdir = wind_direction(ds["u"]*units("m/s"), 
+                          ds["v"]*units("m/s")).metpy.dequantify()
+    #wdir = (np.degrees(np.arctan2(ds["u"], ds["v"])) + 360) % 360
  
     #select data - first limit included, second excluded
     if start < end:
@@ -474,9 +489,6 @@ def execute_planar_fit(ds, averaging_intervall = "1min", sectors = None,
     #if averaging over whole data
     if averaging_intervall == "whole_data":
         averaging_intervall = None
-        
-    #basic cleaning
-    ds = threshold_correction(ds)
     
     #storage lists
     uvw3_list_height = []
@@ -544,58 +556,61 @@ def execute_planar_fit(ds, averaging_intervall = "1min", sectors = None,
     if "Ts" in ds.data_vars:
         uvw3_all["Ts"] = ds["Ts"]
     #additional moisture variables
-    additional_variables = ["q", "rho_v", "p", "wv", "Tair"]
+    additional_variables = ["q", "rho_v", "p", "wv", "Tair", "rho_ideal"]
     for var in additional_variables:
         if var in ds.data_vars:
             uvw3_all[var] = ds[var]
-        
-    #ADDITONAL THRESHOLD CORRECTION FOR 0.5m W COMPONENT --
-    #--> too many errors to be cleaned by despiking in some periods
-    if 0.5 in uvw3_all.heights.values:
-        mask = np.abs(uvw3_all["w"].sel(heights=0.5)) < 2.5
-        uvw3_all["w"].loc[dict(heights=0.5)] = (
-                                                uvw3_all["w"].sel(heights=0.5).where(mask)
-        )
-        
-    #despiking with default input arguments --> AFTER ROTATION!
-    uvw3_all, nan_dict = despiking(uvw3_all)#, 
-                             #output_path_plot = Path(r"D:\HEFEXIII\plots\tower\despiking"))
-                             
-    #intervalls with less than 80% data --> NaN
-    uvw3_all = remove_fragmentary_data(uvw3_all)                       
 
     #get frequency for saving 
     seconds = ds.time.diff("time").median().values / np.timedelta64(1, "s")
     freq_str = f"{round(1/seconds)}Hz"
     
-    #calculate additonal moisture variables after despiking
-    #---- ATTENTION: FUNCTIONS USE FIXED DEFAULT UNITS. ERROR IF DATA HAS DIFFERENT
+    # calculate additional moisture variables if not already present
+    # ---- ATTENTION: FUNCTIONS USE FIXED DEFAULT UNITS. ERROR IF DATA HAS DIFFERENT
     if all(v in uvw3_all.data_vars for v in ["p", "rho_v", "Tair"]):
         
-        uvw3_all["e"] = water_vapour_pressure_from_moistdensity(uvw3_all["rho_v"], 
-                                                          uvw3_all["Tair"])
-        uvw3_all["wv"] = mixing_ratio_from_watervapour(uvw3_all["e"],
-                                                       uvw3_all["p"])
-        uvw3_all["q"] = specific_humidity_from_mixing_ratio(uvw3_all["wv"])
-        uvw3_all["rho_d"] = dry_air_density(uvw3_all["p"], 
-                                            uvw3_all["e"], uvw3_all["Tair"])
+        if "e" not in uvw3_all.data_vars:
+            uvw3_all["e"] = water_vapour_pressure_from_moistdensity(
+                uvw3_all["rho_v"], uvw3_all["Tair"]
+            )
+        if "wv" not in uvw3_all.data_vars:
+            uvw3_all["wv"] = mixing_ratio_from_watervapour(
+                uvw3_all["e"], uvw3_all["p"]
+            )
+        if "q" not in uvw3_all.data_vars:
+            uvw3_all["q"] = specific_humidity_from_mixing_ratio(uvw3_all["wv"])
+        
+        if "rho_d" not in uvw3_all.data_vars:
+            uvw3_all["rho_d"] = dry_air_density(
+                uvw3_all["p"], uvw3_all["e"], uvw3_all["Tair"]
+            )
      
 
-    #save data
+    # save data
     if datapath:
-        os.makedirs(datapath, exist_ok = True)
-        if averaging_intervall:
-            filename = f"metek_L3_{freq_str}_{averaging_intervall}.nc"
-            if any(v in uvw3_all.data_vars for v in additional_variables):
-                filename = f"smartflux_L3_{freq_str}_{averaging_intervall}.nc"
-        else:
-            filename = "metek_L3_{freq_str}_fixedsystem.nc"
-            if any(v in uvw3_all.data_vars for v in additional_variables):
-                filename = f"smartflux_L3_{freq_str}_fixedsystem.nc"          
-            
-        uvw3_all.to_netcdf(datapath /filename)
-        
-        print(f"saving of {filename} done!")
+        os.makedirs(datapath, exist_ok=True)
+    
+        # get time coordinate from dataset
+        time_coord = uvw3_all.time
+    
+        # iterate over unique days
+        for date, daily_data in uvw3_all.groupby(time_coord.dt.date):
+            # format date as YYYY-MM-DD string to append to filename
+            date_str = date.strftime("%Y-%m-%d")
+    
+            if averaging_intervall:
+                filename = f"metek_L3_{freq_str}_{averaging_intervall}_{date_str}.nc"
+                # use smartflux prefix if additional variables are present in dataset
+                if any(v in uvw3_all.data_vars for v in additional_variables):
+                    filename = f"smartflux_L3_{freq_str}_{averaging_intervall}_{date_str}.nc"
+            else:
+                filename = f"metek_L3_{freq_str}_fixedsystem_{date_str}.nc"
+                if any(v in uvw3_all.data_vars for v in additional_variables):
+                    filename = f"smartflux_L3_{freq_str}_fixedsystem_{date_str}.nc"
+    
+            # write daily subset to netCDF file
+            daily_data.to_netcdf(datapath / filename)
+            print(f"saving of {filename} done!")
         
         #partial rotation (=without z-axis rotation)
         #filename = "metek_L3_partial_30Hz_orig.nc"
@@ -611,30 +626,62 @@ def execute_planar_fit(ds, averaging_intervall = "1min", sectors = None,
     else:
         del uvw3_all
                 
-    #return uvw3_all
+#%%execute planar fit
 
+filepath = Path(r"D:\HEFEXIII\Tower\L2\daily_files_qc")
 
+# Date pattern
+date_pattern = r"\d{4}-\d{2}-\d{2}"
 
-#%% execute planar fit
-filepath = Path("D:\HEFEXIII\Tower\L2")
-smartflux_20Hz = r"metek_L2_20Hz_smartflux.nc"
-metek_20Hz = r"metek_L2_20Hz.nc"
+file_patterns = {
+    "metek_20Hz":     f"metek_L2_20Hz_{date_pattern}.nc",
+    "smartflux_20Hz": f"metek_L2_20Hz_smartflux_{date_pattern}.nc",
+}
+
 
 #windows = ["1min", "5min", "2h", "whole_data"]
 windows = ["30min"]
 
-for file in [smartflux_20Hz, metek_20Hz]:
-    data = xr.open_dataset(filepath / file)
+for key, pattern in file_patterns.items():
+    # find matching data, exclude _spikes
+    matched_files = sorted(
+        f for f in filepath.glob("metek_L2_20Hz*.nc")
+        if re.fullmatch(pattern, f.name) and "_spikes" not in f.name
+    )
+
+    if not matched_files:
+        print(f"[{key}] No data found.")
+        continue
+
+    print(f"[{key}] {len(matched_files)} data found:")
+    for f in matched_files:
+        print(f"  {f.name}")
+
+    # combine to one dataset
+    data = xr.open_mfdataset(
+        matched_files,
+        combine="by_coords",   
+        parallel=False,         
+    ).compute()
+
+    print(f"[{key}] Dataset loaded: {data.dims}\n")
+#for file in [smartflux_20Hz, metek_20Hz]:
+    #data = xr.open_dataset(filepath / file)
+    
+    #data = data.sel(heights = 0.5)
     #data = data.drop_vars("q")
     variables = ["u", "v", "w", "Ts"]
-    additional_variables = ["Tair", "p", "rho_v", "q", "wv", "e"]
+    additional_variables = ["Tair", "p", "rho_v", "rho_ideal", "q", "wv", "e"]
+    
     
     for v in additional_variables:
         if v in data.data_vars:
             variables.append(v)
     
-    data = data[variables]#.astype("float32")
+    ds = data[variables]#.astype("float32")
     for averaging_intervall in windows:
-        ds = data.copy()
+
         execute_planar_fit(ds, averaging_intervall = averaging_intervall, 
-                              datapath = Path(r"D:\HEFEXIII\Tower\L3\no_sectorwise"))
+                           sectors = sectors,
+                           output_plot = Path(r"D:\HEFEXIII\plots\tower\planar_fit_planes\v2"),
+                           datapath = Path(r"D:\HEFEXIII\Tower\L3\sectorwise_4sec\daily_files"))

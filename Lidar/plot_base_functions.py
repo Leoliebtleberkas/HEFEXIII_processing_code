@@ -17,6 +17,8 @@ import matplotlib.cbook as cbook
 from matplotlib.colors import ListedColormap, BoundaryNorm, LinearSegmentedColormap
 from matplotlib_scalebar.scalebar import ScaleBar
 import textwrap
+from matplotlib.patches import Rectangle
+import matplotlib.transforms as transforms
 import cartopy.crs as ccrs
 import os
 from os.path import join
@@ -172,7 +174,7 @@ def add_contourlabels(
 
 
 def add_barbkey(
-        ax, fontsize = 10, key_length = 4, barb_unit = "knots"
+        ax, fontsize = 10, key_length = 4, barb_unit = "knots", pivot = "tip"
 ):
     
     #barbkey settings
@@ -202,12 +204,12 @@ def add_barbkey(
         
         ax.barbs(x, y, [barb_u[i]], [barb_v[i]], color='k', 
                  transform=ax.transAxes, clip_on=False, zorder = 7, length = key_length, 
-                 barb_increments = barb_increments,
+                 barb_increments = barb_increments, pivot = pivot,
                  sizes = dict(emptybarb = 0.07), fill_empty = True)
         #points for empty
         ax.barbs(x, y, [barb_v[i]], [barb_v[i]], color='k', 
                  transform=ax.transAxes, clip_on=False, zorder = 7, length = key_length, 
-                 barb_increments = barb_increments,
+                 barb_increments = barb_increments, pivot = pivot,
                  sizes = dict(emptybarb = 0.07), fill_empty = True)
         if i == 0:
             string = f"< {barb_u[i+1]}"
@@ -219,3 +221,109 @@ def add_barbkey(
                     xycoords = ax.transAxes, fontsize = fontsize, zorder = 10)
                 #fontsize=20, transform=ax.transAxes, zorder = 10)
                 #va='center', ha='center', transform=ax.transAxes, zorder = 10)
+                
+def add_event_bars(ax, timemarkers, yoff = 0.007):
+
+    # Check: Anzahl der Zeitpunkte muss gerade sein
+    if len(timemarkers) % 2 != 0:
+        raise ValueError(
+            f"Die Anzahl der Zeitpunkte muss gerade sein, "
+            f"aber es wurden {len(timemarkers)} übergeben."
+        )
+
+    # x: Datenkoordinaten, y: Achsenkoordinaten
+    trans = transforms.blended_transform_factory(
+        ax.transData, ax.transAxes
+    )
+
+    # Immer zwei aufeinanderfolgende Zeitpunkte als Start/Ende
+    for i in range(0, len(timemarkers), 2):
+
+        t_start = timemarkers[i]
+        t_end = timemarkers[i + 1]
+
+        # Balken direkt oberhalb der oberen Achsengrenze
+        y_align = -0.11
+        rect = Rectangle(
+            (t_start, y_align),              # x, y
+            t_end - t_start,              # Breite
+            0.04,                         # Höhe
+            transform=trans, facecolor="purple", edgecolor="none", clip_on=False
+        )
+
+        ax.add_patch(rect)
+
+        # Nummer des Balkens
+        ax.text(
+            t_start + (t_end - t_start) / 2, y_align+yoff, str(i // 2 + 1),
+            transform=trans, ha="center", va="bottom",
+            color="white", fontweight="bold", clip_on=False
+            )
+        
+        #vlines in plot
+        for t in timemarkers:
+            ax.axvline(t, linestyle = "dashed", linewidth = 3.5,
+                       color = "purple", alpha = 0.6) #darkblue or "#2c4a6e"
+            
+            
+def mark_sunrise_sunset(
+        data, ax, sunrise_sunset=None, ypos = None
+):
+    """
+    sunrise_sunset kann sein:
+    
+    - Liste von Tuples: [("04:00", "18:40")] → wird als theoretical interpretiert
+    - Dictionary mit keys "theoretical" und/oder "actual":
+        {
+            "theoretical": [("04:00", "18:40")],
+            "actual":       [("06:00", "16:00")]
+        }
+    Jeder Wert ist eine Liste von (rise_str, set_str)-Tuples, eines pro Tag.
+    Wenn nur ein Tuple übergeben wird, wird es für alle Tage verwendet.
+    """
+    
+    if sunrise_sunset is None:
+        return
+
+    # Normalisierung: Liste von Tuples → dict mit nur "theoretical"
+    if isinstance(sunrise_sunset, list):
+        sunrise_sunset = {"theoretical": sunrise_sunset}
+
+    # Styling je nach Typ
+    style = {
+        "theoretical": {
+            "rise": {"marker": "^", "color": "darkorange", "markersize": 7},
+            "set":  {"marker": "v", "color": "darkblue",   "markersize": 7},
+        },
+        "actual": {
+            "rise": {"marker": "D", "color": "darkorange", "markersize": 10},
+            "set":  {"marker": "D", "color": "darkblue",   "markersize": 10},
+        },
+    }
+
+    dates = np.unique(data.time.values.astype("datetime64[D]"))
+    if ypos is None:
+        ypos = ax.get_ylim()[0]
+
+    for kind in ("theoretical", "actual"):
+        if kind not in sunrise_sunset:
+            continue
+
+        times_list = sunrise_sunset[kind]
+        # Wenn nur ein Tuple → für jeden Tag verwenden
+        if isinstance(times_list[0], str):
+            times_list = [times_list]
+        if len(times_list) == 1:
+            times_list = times_list * len(dates)
+
+        for date, (rise_str, set_str) in zip(dates, times_list):
+            rise_dt = np.datetime64(str(date) + "T" + rise_str)
+            set_dt  = np.datetime64(str(date) + "T" + set_str)
+
+            rs = style[kind]["rise"]
+            ss = style[kind]["set"]
+
+            ax.plot(rise_dt, ypos, marker=rs["marker"], color=rs["color"],
+                    markersize=rs["markersize"], zorder=5, clip_on=False)
+            ax.plot(set_dt,  ypos, marker=ss["marker"], color=ss["color"],
+                    markersize=ss["markersize"], zorder=5, clip_on=False)

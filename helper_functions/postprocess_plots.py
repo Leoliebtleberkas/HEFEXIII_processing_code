@@ -225,7 +225,7 @@ def kolmogorov_slope(
 def plot_despiking_corrections(
         ds_raw, ds_despiked, nan_dict, orig_data_len = None,
         variables=["u", "v", "w", "Ts"], n_std=4,
-        sensor_name="metek_05m", output_path=None, window="30min",
+        sensor_name="metek_05m", output_path=None, window="15min",
         background_step=50
 ):
     """
@@ -428,6 +428,47 @@ def plot_timeseries_single(
     if savepath:
         plt.savefig(savepath)
         plt.close()
+        
+        
+# check nan frequency
+def plot_nan_freq(
+        ds, savepath = None, ending = "png"
+):
+    
+    heights = ds.heights.values
+    variables = list(ds.data_vars)
+    
+    for h in heights:
+        fig, axes = plt.subplots(
+            nrows=len(variables),
+            ncols=1,
+            figsize=(14, 3 * len(variables)),
+            sharex=True
+        )
+        fig.suptitle(f"NaN fraction – height {h} m", fontsize=14, fontweight="bold", y=1.01)
+    
+        for ax, var in zip(axes, variables):
+            data_var = ds[var].sel(heights=h)
+            ax.plot(data_var.time.values, data_var.values, linewidth=0.8, color="#2a78d6")
+            ax.set_ylabel(var, fontsize=11)
+            ax.set_ylim(0, 1)
+            ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda x, _: f"{x:.0%}"))
+            ax.grid(axis="y", linestyle="--", linewidth=0.5, alpha=0.7)
+            ax.set_axisbelow(True)
+    
+        # x-Achse nur am untersten subplot formatieren
+        axes[-1].xaxis.set_major_formatter(mdates.DateFormatter("%d.%m"))
+        axes[-1].xaxis.set_major_locator(mdates.DayLocator(interval=2))
+        fig.autofmt_xdate(rotation=45)
+    
+        plt.tight_layout()
+        plt.savefig(f"nan_fraction_h{h}m.png", dpi=150, bbox_inches="tight")
+        
+        if savepath is not None:
+            plt.savefig(savepath / fr"nan_freq_{h}m.{ending}",
+                        bbox_inches = "tight")
+        else:
+            plt.show()
         
         
 #%% circular plot

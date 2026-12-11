@@ -21,19 +21,54 @@ folderL3 = Path(r"D:\HEFEXIII\Tower\L3\no_sectorwise")
 folder_turbulence30min = Path(r"D:\HEFEXIII\Tower\turbulence_processed\30min_avg")
 
 #tower L2 data
-ds_tower_1h = xr.open_dataset(folderL2 / r"tower_1h.nc")
-ds_tower_10min = xr.open_dataset(folderL2 / r"tower_10min.nc")
+ds_tower_1h = xr.open_dataset(folderL2 / r"tower_1h_v2.nc")
+ds_tower_10min = xr.open_dataset(folderL2 / r"tower_10min_v2.nc")
+ds_tower_30min = xr.open_dataset(folderL2 / r"tower_30min_v2.nc")
 
 #flux data
-ds_flux20 = xr.open_dataset(folder_turbulence30min / r"fluxes_30min.nc")
-ds_fluxsmart = xr.open_dataset(folder_turbulence30min / r"fluxes_30min_smart.nc")
+ds_flux20 = xr.open_dataset(folder_turbulence30min / r"fluxes_30min_DR_2025-09-01.nc")
+ds_fluxsmart = xr.open_dataset(folder_turbulence30min / r"fluxes_30min_smart_DR_2025-09-01.nc")
 
-#correct for actually missing data
-ds_flux20 = ds_flux20.where(ds_flux20["meanU"] != 0)
-ds_fluxsmart = ds_fluxsmart.where(ds_fluxsmart["meanU"] != 0)
+#%%correct for actually missing data and duplicate timesteps
+ds_flux20 = ds_flux20.where(ds_flux20["meanU"] != 0).sel(
+    time=~ds_flux20.get_index("time").duplicated(keep = "last"))
+ds_fluxsmart = ds_fluxsmart.where(ds_fluxsmart["meanU"] != 0).sel(
+    time=~ds_fluxsmart.get_index("time").duplicated(keep = "last"))
 
+#%% SMARTFLUX MOISTURE: manually kick out the second half of 27.08. --> 
+# too many error values for qality control
+# --- time range and height to mask ---
+mask_start = pd.Timestamp("2025-08-27 12:00")
+mask_end   = pd.Timestamp("2025-08-28 00:00")
+mask_height = 1
 
+time_mask = (ds_tower_1h.time >= mask_start) & (ds_tower_1h.time <= mask_end)
 
+# --- tower datasets: rho_v, q, RH at height 1m ---
+tower_vars = ["rho_v", "q", "RH"]
+
+for ds_tower in [ds_tower_1h, ds_tower_10min, ds_tower_30min]:
+    time_mask = (ds_tower.time >= mask_start) & (ds_tower.time <= mask_end)
+    for var in tower_vars:
+        if var in ds_tower.data_vars:
+            ds_tower[var] = ds_tower[var].where(
+                ~(time_mask & (ds_tower["heights"] == mask_height))
+            )
+
+# --- ds_fluxsmart: LE, LE_corr, and all vars containing lowercase 'q' ---
+time_mask_smart = (ds_fluxsmart.time >= mask_start) & (ds_fluxsmart.time <= mask_end)
+
+smart_vars = (
+    ["LE", "LE_corr"]
+    + [v for v in ds_fluxsmart.data_vars
+       if "q" in v and v != "QCnan"]   # lowercase q, exclude QCnan
+)
+
+for var in smart_vars:
+    if var in ds_fluxsmart.data_vars:
+        ds_fluxsmart[var] = ds_fluxsmart[var].where(
+            ~(time_mask_smart & (ds_fluxsmart["heights"] == mask_height))
+        )
 #%% directional constancy
 def calc_dc(
         u, v, wspeed = None
@@ -51,11 +86,18 @@ def calc_dc(
     
     return dc
 
+#10min
 dc = calc_dc(ds_tower_10min["u"], ds_tower_10min["v"])
+print(dc)
+#30min
+dc = calc_dc(ds_tower_30min["u"], ds_tower_30min["v"])
 print(dc)
 
 #%%check avg. difference between corrected and uncorrected sensible heat:
-relative_change = (ds_fluxsmart["H_corr"] - ds_fluxsmart["H"]) / (ds_fluxsmart["H"])
+H = ds_fluxsmart["H"]
+H_corr = ds_fluxsmart["H_corr"]
+
+relative_change = (H_corr.where(H_corr != 0) - H.where(H != 0)) / H.where(H != 0)
 print(relative_change.mean())
 
 fig, ax = plt.subplots()
@@ -78,7 +120,7 @@ for var in var_to_avg:
         #average
         avg = ds_flux[var].mean(dim = "time")
         #median
-        median = ds_flux[var].mean(dim = "time")
+        median = ds_flux[var].median(dim = "time")
         
         
     else:
@@ -104,6 +146,9 @@ ax1.plot(ds_tower_10min.time, ds_tower_10min["q"].sel(heights = 1))
 
 #%% turbulence data to 1h for overview plot
 ds_flux_1h = ds_flux.resample(time = "1h", label = "right", closed = "right").mean()
+
+#%%
+ds_flux_1h = ds_flux.copy()
 
 #%% plot timeseries overview
 #color dictionary
@@ -237,6 +282,10 @@ for ax in fig.axes:
     ax.axvspan(pd.to_datetime("2025-08-18 15:00"), pd.to_datetime("2025-08-19 18:00"),
                ymin = 0, ymax = 1, facecolor = "grey", alpha = 0.3)
     
+    #case study 
+    ax.axvspan(pd.to_datetime("2025-08-09 00:00"), pd.to_datetime("2025-08-11 00:00"),
+               ymin = 0, ymax = 1, facecolor = "purple", alpha = 0.2)
+    
     #mark synoptic upvalley
     ax.axvspan(pd.to_datetime("2025-08-21 20:00"), pd.to_datetime("2025-08-26 23:00"),
                ymin = 0, ymax = 1, facecolor = "blue", alpha = 0.2)
@@ -248,7 +297,9 @@ for ax in fig.axes:
 
 #xticks at lowest axes
 fig.axes[-1].set_xticklabels(xticks, fontsize = 16)
+fig.axes[-1].set_xlabel("Date", fontsize = 16)
 ax.xaxis.set_major_formatter(mdates.DateFormatter("%d.%m"))
+fig.axes[-1].set_xlabel("Date", fontsize = 16)
 #grid on 
 for ax in fig.axes:
     ax.grid(linestyle = "dashed", which = "both")
@@ -265,7 +316,7 @@ fig.legend(
 fig.tight_layout(pad = 0.8)
 
 #plt.show()
-plt.savefig(r"D:\HEFEXIII\plots\tower\overview_general\tower_overview.pdf",
+plt.savefig(r"D:\HEFEXIII\plots\tower\overview_general\tower_overview_DR_KEEPLAST1h.png",
             bbox_inches = "tight")
 plt.close()
 
@@ -413,6 +464,10 @@ for ax in fig.axes:
     ax.axvspan(pd.to_datetime("2025-08-18 15:00"), pd.to_datetime("2025-08-19 18:00"),
                ymin = 0, ymax = 1, facecolor = "grey", alpha = 0.3)
     
+    #case study 
+    ax.axvspan(pd.to_datetime("2025-08-09 00:00"), pd.to_datetime("2025-08-11 00:00"),
+               ymin = 0, ymax = 1, facecolor = "purple", alpha = 0.2)
+    
     #mark synoptic upvalley
     ax.axvspan(pd.to_datetime("2025-08-21 20:00"), pd.to_datetime("2025-08-26 23:00"),
                ymin = 0, ymax = 1, facecolor = "blue", alpha = 0.2)
@@ -440,11 +495,12 @@ fig.legend(
     handles=legend_handles,bbox_to_anchor=(1.0, 0.98),loc="lower right",
     fontsize=12, ncols = 2)
 
+fig.axes[-1].set_xlabel("Date", fontsize = 16)
+
 #layout
 fig.tight_layout(pad = 0.8)
 
-#save
-plt.savefig(r"D:\HEFEXIII\plots\tower\overview_general\StHE_overview.pdf",
+plt.savefig(r"D:\HEFEXIII\plots\tower\overview_general\StHE_overview.png",
             bbox_inches = "tight")
 plt.close()
 

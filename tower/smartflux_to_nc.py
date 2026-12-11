@@ -12,12 +12,14 @@ import pandas as pd
 import re
 from pathlib import Path 
 import xarray as xr
+import numpy as np
+from matplotlib import pyplot as plt
 
 
 #%% ----- smartflux 20 Hz data shaping -----
-#%% one testfile
+# one testfile
 folder = Path(r"D:\HEFEXIII\Tower\Licor\raw")
-testfile = r"2025-08-10T023000_smart3-00360.ghg" 
+testfile = r"2025-08-15T023000_smart3-00360.ghg" 
 with zipfile.ZipFile(folder / testfile, 'r') as z:
     # Suche nach der .data Datei
     data_files = [f for f in z.namelist() if f.endswith(".data")]
@@ -102,7 +104,9 @@ for ghg_file in sorted(folder.glob("*.ghg")):
         # ------
         vars_needed = ["Pressure (kPa)", "Temperature (C)", "Dew Point (C)",
                        "H2O (mmol/mol)", "H2O (g/m^3)", "H2O (mmol/m^3)",
-                       "U (m/s)", "V (m/s)", "W (m/s)", "T (C)"]
+                       "U (m/s)", "V (m/s)", "W (m/s)", "T (C)", 
+                       "Diagnostic Value", "DS Diagnostic Value",
+                       "CO2 Signal Strength", "Anemometer Diagnostics"]
         # ------
         
         df = df[vars_needed]
@@ -148,13 +152,87 @@ renaming_dict = {"U (m/s)": "u",
                  "T (C)": "Ts",
                  "H2O (mmol/mol)": "H2O (mmol mol^-1)", 
                  "H2O (mmol/m^3)": "H2O (mmol m^-3)",
-                 "H2O (g/m^3)": "H2O (g m^-3)"}
+                 "H2O (g/m^3)": "H2O (g m^-3)",
+                 "Diagnostic Value": "diagnostic",
+                 "DS Diagnostic Value": "ds_diagnostic",
+                 "CO2 Signal Strength": "co2_signal_strength", 
+                 "Anemometer Diagnostics": "anemometer_diagnostics"}
 
 ds = ds.rename(renaming_dict)
 
 #save
 #savepath = Path(r"D:\HEFEXIII\Tower\Licor")
 #ds.to_netcdf(savepath / "Smartflux_20Hz_orig.nc")
+
+
+#%% ---- clean based on diagnostics ----
+optic_path_vars = ["Dew Point (C)", "H2O (mmol mol^-1)", "H2O (g m^-3)", "H2O (mmol m^-3)"]
+
+# ── 1. Bits aus dem Diagnostic Value extrahieren ──────────────────────────────
+diag = ds["diagnostic"].values  # shape: (time, heights)
+
+bad_pll      = (diag & (1 << 5)) == 0  # Bit 5: PLL nicht OK
+bad_detector = (diag & (1 << 6)) == 0  # Bit 6: Detector-Temperatur nicht OK
+bad_chopper  = (diag & (1 << 7)) == 0  # Bit 7: Chopper-Temperatur nicht OK
+
+# ── 2. Diagnostic < 252 → Signal Strength < 80%, meaning lense is covered ──
+bad_signal = diag < 252
+
+# ── 3. Kombinierter Quality-Mask ──────────────────────────────────────────────
+bad_mask = bad_pll | bad_detector | bad_chopper | bad_signal
+
+print("Anteil schlechter Datenpunkte:")
+print(f"  PLL-Fehler:         {bad_pll.mean()*100:.3f}%")
+print(f"  Detector-Fehler:    {bad_detector.mean()*100:.3f}%")
+print(f"  Chopper-Fehler:     {bad_chopper.mean()*100:.3f}%")
+print(f"  Signal Strength<80: {bad_signal.mean()*100:.3f}%")
+print(f"  Gesamt bad:         {bad_mask.mean()*100:.3f}%")
+
+# ── 4. Nur optische Variablen maskieren ───────────────────────────────────────
+bad_xr = xr.DataArray(bad_mask, dims=["time", "heights"],
+                       coords={"time": ds.time, "heights": ds.heights})
+
+ds_clean = ds.copy()
+for var in optic_path_vars:
+    if var in ds_clean:
+        ds_clean[var] = ds_clean[var].where(~bad_xr)
+    else:
+        print(f"  Warnung: Variable '{var}' nicht im Dataset gefunden.")
+
+print(f"\n{bad_mask.sum()} von {bad_mask.size} Zeitstempeln in optischen Variablen auf NaN gesetzt.")
+
+
+#%% manually kick out bad periods
+# Manuelle Ausschlusszeiträume für optische Variablen
+bad_periods = [
+    ("2025-08-10 19:45", "2025-08-10 20:30"),
+    ("2025-08-10 21:00", "2025-08-10 22:40"),  
+    ("2025-08-20 00:00", "2025-08-20 23:59"),
+]
+
+# Maske für manuelle Perioden erstellen
+manual_mask = xr.zeros_like(ds["diagnostic"], dtype=bool)
+
+for start, end in bad_periods:
+    manual_mask |= (
+        (ds["time"] >= np.datetime64(start)) &
+        (ds["time"] <= np.datetime64(end))
+    )
+
+print("Manuell ausgeschlossene Datenpunkte:")
+for start, end in bad_periods:
+    n = int(((ds["time"] >= np.datetime64(start)) &
+             (ds["time"] <= np.datetime64(end))).sum())
+    print(f"  {start} – {end}: {n:,} Datenpunkte")
+
+# Auf optische Variablen anwenden (zusätzlich zum bestehenden bad_mask)
+for var in optic_path_vars:
+    if var in ds_clean:
+        ds_clean[var] = ds_clean[var].where(~manual_mask)
+    else:
+        print(f"  Warnung: Variable '{var}' nicht im Dataset gefunden.")
+
+print(f"\nFertig. {int(manual_mask.values.sum()):,} zusätzliche Zeitstempel auf NaN gesetzt.")
 
 #%% unit conversions and calculations
 import metpy.calc as mcalc
@@ -164,26 +242,84 @@ from metpy.units import units
 Rd = 287.15 # J/(kg*K)
 Rv = 461.5  # J/(kg*K)
 
-ds = ds.rename({"Pressure (kPa)":"Pressure (hPa)"})
+ds_clean = ds_clean.rename({"Pressure (kPa)":"Pressure (hPa)"})
 #pressure in hPa
-ds["Pressure (hPa)"] = ds["Pressure (hPa)"] * 10
+ds_clean["Pressure (hPa)"] = ds_clean["Pressure (hPa)"] * 10
 
 #water vapour pressure 
-ds["e"] = ds["H2O (g m^-3)"] * 0.001 * Rv * (ds["Temperature (C)"]+273.15) #in Pa!!
+ds_clean["e"] = ds_clean["H2O (g m^-3)"] * 0.001 * Rv * (ds_clean["Temperature (C)"]+273.15) #in Pa!!
 #water vapour mixing ratio
-ds["wv"] = mcalc.mixing_ratio(ds["e"]*units.Pa, ds["Pressure (hPa)"]*units.hPa)
+ds_clean["wv"] = mcalc.mixing_ratio(ds_clean["e"]*units.Pa, ds_clean["Pressure (hPa)"]*units.hPa)
 #specific humidity
-ds["q"] = mcalc.specific_humidity_from_mixing_ratio(ds["wv"]*units("kg/kg"))
+ds_clean["q"] = mcalc.specific_humidity_from_mixing_ratio(ds_clean["wv"]*units("kg/kg"))
 #dry air density
-ds["rho_d"] = ((ds["Pressure (hPa)"]*100 - (ds["e"])) /  #dry air pressure
-              (Rd * (ds["Temperature (C)"]+273.15)))        #dry air constant and temp
+ds_clean["rho_d"] = ((ds_clean["Pressure (hPa)"]*100 - (ds_clean["e"])) /  #dry air pressure
+              (Rd * (ds_clean["Temperature (C)"]+273.15)))        #dry air constant and temp
+#total air density from moist and dry air density
+ds_clean["rho"] = ds_clean["H2O (g m^-3)"]*0.001 + ds_clean["rho_d"]
 
-#ds = ds.drop_vars("Dew Point (C)")
+#total air density from ideal gas law (assume dry air)
+ds_clean["rho_ideal"] = ds_clean["Pressure (hPa)"]*100 / (Rd * (ds_clean["Temperature (C)"]+273.15))
 
-#%%save with additonal variables and changed names
+#ds_clean = ds_clean.drop_vars("Dew Point (C)")
+
+
+
+#%% quality control for diagnostics
+# visualize it first
+output_dir = Path(r"D:\HEFEXIII\plots\tower\timeseries_datacheck\smartflux_diagnostics")
+os.makedirs(output_dir, exist_ok=True)
+
+def plot_daily_scatters(ds, variable, output_dir):
+    """
+    Erstellt für jeden Tag im Dataset einen Scatter-Plot der angegebenen Variable
+    und speichert ihn als PNG.
+
+    Parameters
+    ----------
+    ds         : xarray.Dataset
+    variable   : str   – Name der Variable im Dataset (z.B. 'diagnostic')
+    output_dir : str   – Zielordner für die PNG-Dateien
+    """
+    os.makedirs(output_dir, exist_ok=True)
+
+    days = np.unique(ds['time'].values.astype('datetime64[D]'))
+
+    for day in days:
+        day_str   = str(day)
+        day_start = np.datetime64(day_str, 'ns')
+        day_end   = np.datetime64(day_str, 'ns') + np.timedelta64(1, 'D')
+
+        ds_day    = ds.sel(time=slice(day_start, day_end))
+        time_vals = ds_day['time'].values
+        var_vals  = ds_day[variable].isel(heights=0).values
+
+        fig, ax = plt.subplots(figsize=(14, 4))
+        ax.scatter(time_vals, var_vals, s=0.3, color='steelblue', alpha=0.5, rasterized=True)
+        ax.set_title(f"{variable} – {day_str}", fontsize=12)
+        ax.set_xlabel("Time (UTC)")
+        ax.set_ylabel(variable)
+        ax.set_xlim(time_vals[0], time_vals[-1])
+        fig.autofmt_xdate()
+        plt.tight_layout()
+
+        filepath = os.path.join(output_dir, f"{variable}_{day_str}.png")
+        fig.savefig(filepath)
+        plt.close(fig)
+    
+#call 
+#filepath = output_dir / r"diagnostic_raw.png"
+#plot_daily_scatters(ds, "rho_ideal", output_dir)
+
+
+#%% visual check
+plot_daily_scatters(ds_clean, "q", output_dir)
+
+
+#%%save with all additional moisture variables
 
 savepath = Path(r"D:\HEFEXIII\Tower\Licor")
-ds.to_netcdf(savepath / "Smartflux_20Hz_additionalvariables.nc")
+ds_clean.to_netcdf(savepath / "Smartflux_20Hz_additionalvariables.nc")
 
 #%%save with variables for post processing/flux calculation only
 rename_dict2 = {
@@ -192,123 +328,16 @@ rename_dict2 = {
                "Pressure (hPa)": "p"
                }
 
-ds_subset = ds.rename(rename_dict2)
-ds_subset = ds_subset[["u", "v", "w", "Ts", "Tair", "p", "rho_v"]]
+vars_postprocess = ["u", "v", "w", "Ts", "Tair", "p", "rho_v", "rho_ideal"]
+
+ds_subset = ds_clean.rename(rename_dict2)
+ds_subset = ds_subset[vars_postprocess]
 
 savepath = Path(r"D:\HEFEXIII\Tower\CR3000_l1")
-ds_subset.to_netcdf(savepath / "Smartflux_20Hz_l0_red1.nc")
+ds_subset.to_netcdf(savepath / "Smartflux_20Hz_l0_red.nc")
 
 
 
 
-#%% ---- 30min default flux data from smartflux -----
 
-#%%read data
-base_path = r"D:\HEFEXIII\Tower\Licor\results"
 
-all_dfs = []
-
-for file in os.listdir(base_path):
-    if file.endswith(".zip"):
-        zip_path = os.path.join(base_path, file)
-
-        with zipfile.ZipFile(zip_path, "r") as z:
-            for name in z.namelist():
-                
-                # nur gewünschte Datei
-                if (
-                    name.startswith("output/")
-                #----- FILENAMES -----
-                    #eddypro_exp_full_output FOR FULL OUTPUT FILES
-                    #eddypro_exp_fluxnet FOR OTHERS
-                    and "eddypro_exp_fluxnet" in name
-                    and name.endswith(".csv")
-                ):
-                    
-                    with z.open(name) as f:
-                        
-                        # --- Header manuell einlesen ---
-                        lines = f.read().decode("utf-8").splitlines()
-                        
-                        if "eddypro_exp_full_output" in name:
-                            colnames = lines[1].split(",")   # 2. Zeile
-                            units    = lines[2].split(",")   # 3. Zeile
-                            data     = lines[3].split(",")   # 4. Zeile
-                        elif "eddypro_exp_fluxnet" in name:
-                            colnames = lines[0].split(",")   # 1. Zeile
-                            data     = lines[1].split(",")   # 2. Zeile
-                            units = None
-                        df = pd.DataFrame([data], columns=colnames)
-                        
-                        # optional: Units als Attribut speichern
-                        if units:
-                            df.attrs["units"] = dict(zip(colnames, units))
-                        
-                        # optional: Quelle speichern
-                        df["source_zip"] = file
-                        
-                        all_dfs.append(df)
-
-# Alle zusammenführen
-combined_df = pd.concat(all_dfs, ignore_index=True)
-if "TIMESTAMP_START" in combined_df.columns:
-    combined_df["datetime"] = pd.to_datetime(combined_df["TIMESTAMP_START"])
-else:
-    combined_df["datetime"] = pd.to_datetime(combined_df["date"] + " " + combined_df["time"])
-    
-combined_df = combined_df.set_index("datetime")
-#%%columns to numeric
-for c in combined_df.select_dtypes(include=["object"]).columns:
-    combined_df[c] = pd.to_numeric(combined_df[c], errors = "coerce")
-
-df_smart = combined_df.dropna(axis = 1, how = "all")
-
-#%% simple plot
-from matplotlib import pyplot as plt
-plot_vars = ["sonic_temperature", "H", "RH", "LE"]
-fig, axs = plt.subplots(nrows = len(plot_vars))
-for i,var in enumerate(plot_vars):
-    ax = axs[i]
-    
-    ax.plot(df_smart[var])
-    
-fig.tight_layout(pad = 0.3)
-plt.show()
-#%% basic plot
-fig, axs = plt.subplots(nrows = 4)
-ax0 = axs[0]
-ax0.plot(df_smart["air_pressure"] / 100)
-
-ax1 = axs[1]
-ax1.plot(df_smart["air_density"])
-
-ax2 = axs[2]
-ax2.plot(df_smart["RH"])
-
-ax3 = axs[3]
-ax3.plot(df_smart["co2_mixing_ratio"])
-
-fig.tight_layout(pad = 0.8)
-plt.show()
-
-#%% to xarray
-import xarray as xr
-from pathlib import Path
-
-h = 1
-
-ds_smart = xr.Dataset(df_smart)
-ds_smart = ds_smart.assign_coords(heights = 1)
-ds_smart = ds_smart.expand_dims(heights = 1)
-ds_smart = ds_smart.rename(datetime = "time")
-ds_smart = ds_smart.transpose()
-
-#correct naming
-renaming_dict = {var: var.replace("/", "") for var in ds_smart.data_vars
-                 if "/" in var}
-ds_smart = ds_smart.rename(renaming_dict)
-
-savepath = Path(r"D:\HEFEXIII\Tower\Licor")
-filename = r"Smartflux_fluxnet_30min.nc"
-
-ds_smart.to_netcdf(savepath / filename)

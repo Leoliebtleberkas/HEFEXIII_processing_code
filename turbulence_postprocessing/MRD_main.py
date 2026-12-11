@@ -14,11 +14,11 @@ from pathlib import Path
 from matplotlib import pyplot as plt
 os.chdir(r"C:\Users\leopo\PhD\glacier_space\HEFEXIII_processing_code\turbulence_postprocessing")
 from MRD_functions import multiresolution, MRD_sonic
-from postprocess import fill_gaps
+from postprocess_helpers import fill_gaps
 from functions import detrend
 
 #%% read data
-folder = Path(r"D:\HEFEXIII\Tower\L3\no_sectorwise")
+folder = Path(r"D:\HEFEXIII\Tower\L3\sectorwise_4sec\daily_files")
 
 #20 Hz data metek
 file = r"metek_L3_20Hz_30min.nc"
@@ -31,12 +31,32 @@ ds_smart = xr.open_dataset(folder / file_smart)
 #file_30Hz = r"metek_L3_30Hz_fixedsystem.nc"
 #ds_30Hz = xr.open_dataset(folder / file_30Hz)
 
+#%% read data
+folder = Path(r"D:\HEFEXIII\Tower\L3\sectorwise_4sec\daily_files")
+
+start = "2025-08-23"
+end = "2025-08-23"
+
+# 20 Hz data metek
+metek_files = sorted([
+    f for f in folder.glob("metek_L3_20Hz_30min_*.nc")
+    if start <= f.stem[-10:] <= end
+])
+ds = xr.open_mfdataset(metek_files, combine="by_coords").load()
+
+# 20 Hz data smartflux
+smart_files = sorted([
+    f for f in folder.glob("smartflux_L3_20Hz_30min_*.nc")
+    if start <= f.stem[-10:] <= end
+])
+ds_smart = xr.open_mfdataset(smart_files, combine="by_coords").load()
+
 #%% only one period and needed variables
 #test for the period 07.08. - 19.08: mostly katabatic and southerly wind
 #for foehn: 28.08
 #for upvalley: 23.08
-start = "2025-08-09 00:00"
-end = "2025-08-12 23:30"
+start = "2025-08-23"
+end = "2025-08-23"
 ds = ds.sel(time = slice(start,end))
 ds_smart = ds_smart.sel(time = slice(start, end))
 #ds_30Hz = ds_30Hz.sel(time = slice(start, end))
@@ -48,7 +68,7 @@ ds_smart = ds_smart.sel(time = slice(start, end))
 config = {
           "window":"1h",
           "avg_method":"detrend",
-          "gap_filling":"interp",
+          "gap_filling":"gauss",
           "var_rename": {"Ts":"tc"}
           }
 
@@ -58,8 +78,8 @@ ds_smart = ds_smart.rename(config["var_rename"])
 #ds_30Hz = ds_30Hz.rename(config["var_rename"])
 
 #fill gaps
-ds = fill_gaps(ds, config, count_nans=False, add_missing_timesteps=True)
-ds_smart = fill_gaps(ds_smart, config, count_nans=False, add_missing_timesteps=True)
+ds = fill_gaps(ds, config, count_nans=False, add_missing_timesteps=False)
+ds_smart = fill_gaps(ds_smart, config, count_nans=False, add_missing_timesteps=False)
 #ds_30Hz = fill_gaps(ds_30Hz, config, count_nans=False, add_missing_timesteps=True)
 #%%temp to K
 ds["tc"] += 273.15
@@ -108,7 +128,7 @@ mrd_smart_lower = mrd_smart.quantile(q = 0.25, dim = "time")
 mrd_smart_upper = mrd_smart.quantile(q = 0.75, dim = "time")
 
 #%%plot
-plot_var = "CUW"
+plot_var = "CWT"
 
 if plot_var == "CUW":
     savevar = "uw"
@@ -170,7 +190,7 @@ ax.axhline(0, linestyle = "solid", color = "k")
 
 #legend
 handles, labels = ax.get_legend_handles_labels()
-order = ["0.5 m", "1.0 m", "3.0 m", "5.0 m", "9.0 m"]
+order = ["0.5 m", "1.0 m", "3.0 m", "5.0 m", "8.5 m"]
 handles_sorted = [handles[labels.index(l)] for l in order if l in labels]
 labels_sorted = [l for l in order if l in labels]
 ax.legend(handles_sorted, labels_sorted, fontsize = fs-4)
@@ -191,6 +211,6 @@ ax.tick_params(axis='both', which='major', labelsize=fs)
 
 #plt.show()
 
-plt.savefig(fr"D:\HEFEXIII\plots\tower\MRD\MRD_{savevar}_day.pdf", 
+plt.savefig(fr"D:\HEFEXIII\plots\tower\MRD\MRD_{savevar}_2308.png", 
             bbox_inches = "tight")
 plt.close()

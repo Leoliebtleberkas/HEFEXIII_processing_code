@@ -78,11 +78,13 @@ def fillnan_xr(group, filldt):
         mn = (group_h.resample(time=filldt, label="right", closed="right")
                      .mean()
                      .reindex(time=group_h.time)
+                     .bfill(dim = "time")
                      .ffill(dim="time"))
         
         std = (group_h.resample(time=filldt, label="right", closed="right")
                       .std()
                       .reindex(time=group_h.time)
+                      .bfill(dim = "time")
                       .ffill(dim="time"))
         
         for var in group.data_vars:
@@ -140,7 +142,7 @@ def fill_gaps(ds, config, count_nans=True, add_missing_timesteps=False):
             group = group.ffill(dim = "time", limit = 5)
             
         elif method == "gauss":
-            
+        
             group = fillnan_xr(group, filldt = window)
             
         else:
@@ -366,7 +368,8 @@ def stationarity(ds, config):
     window = config["window"]
 
     # define window of sub intervals
-    sub_window = window.split("m")[0] + "0s"
+    sub_window = pd.to_timedelta(window) / 6  
+    #sub_window = window.split("m")[0] + "0s"
 
     # take mean out and divide in time blocks
     ds_fluct = get_fluctuations(ds, config)
@@ -394,6 +397,51 @@ def stationarity(ds, config):
         stat.append(100 * np.abs((group_cov - sub_group_cov) / group_cov))
 
     return xr.concat(stat, dim="time").rename(dict(U="statU", uw="statUW", wT="statWT"))
+
+
+
+def stationarity_threshold(ds, config):
+    
+    window = config["window"]
+    sub_window = pd.to_timedelta(window) / 6  
+
+    # minimum absolute flux values below which relative test is not meaningful
+    abs_thresholds = {
+        "uw": 0.005,   # m²/s²
+        "wT": 0.005,   # K m/s
+        "U":  0.01,    # m²/s²
+    }
+
+    ds_fluct = get_fluctuations(ds, config)
+    ds_groups = ds_fluct.resample(time=window, label="right", closed="right")
+    stat = []
+
+    for label, group in ds_groups:
+        group_cov = calc_cov(group).assign_coords(time=label)
+
+        sub_groups = group.resample(time=sub_window, label="right", closed="right")
+        sub_group_cov = []
+        for lab, sub_group in sub_groups:
+            sub_group_cov.append(calc_cov(sub_group))
+        sub_group_cov = (
+            xr.concat(sub_group_cov, dim="time")
+            .mean(dim="time")
+            .assign_coords(time=label)
+        )
+
+        rel_stat = 100 * np.abs((group_cov - sub_group_cov) / group_cov)
+
+        # where block flux is too small, relative test is meaningless --> NaN
+        for var, thr in abs_thresholds.items():
+            if var in group_cov:
+                rel_stat[var] = rel_stat[var].where(
+                    np.abs(group_cov[var]) >= thr
+                )
+
+        stat.append(rel_stat)
+
+    return xr.concat(stat, dim="time").rename(dict(U="statU", uw="statUW", wT="statWT"))
+
 
 
 # Helpers
@@ -427,87 +475,6 @@ def calc_cov_new_mean(ds):
         )
     )
     return ds_cov
-
-
-
-def stationarity_new_mean(ds, config):
-    """Calculates starionarity on sub-intervals of a sixth of the length of the original window"""
-
-    # config
-    window = config["window"]
-
-    # define window of sub intervals
-    sub_window = pd.to_timedelta(window) / 6
-    
-    if config["avg_method"] == "detrend_2step":
-        ds_pre_detrend, ds_runmean = detrend_runmean(ds, config)
-    else:
-        ds_pre_detrend = ds
-        
-    #resample to actual avg. window    
-    ds_groups = ds_pre_detrend.resample(time = window, closed = "right", label = "right")
-    stat = []
-
-    for label, group in ds_groups:
-        
-        # block covariance
-        group_cov = calc_cov_new_mean(group).assign_coords(time=label)
-        # divide in sub-samples
-        sub_groups = group.resample(time=sub_window, label = "right", 
-                                    closed = "right")
-        sub_group_cov = []
-        # stats for each subsample
-        for lab, sub_group in sub_groups:
-            sub_group_cov.append(calc_cov_new_mean(sub_group))
-        # mean between subsamples
-        sub_group_cov = (
-            xr.concat(sub_group_cov, dim="time")
-            .mean(dim="time")
-            .assign_coords(time=label)
-        )
-        # stationarity tests
-        #stat.append(100 * (group_cov - sub_group_cov) / group_cov)
-        stat.append(100 * np.abs((group_cov - sub_group_cov) / group_cov))
-
-    return xr.concat(stat, dim="time").rename(dict(U="statU", uw="statUW", wT="statWT"))
-
-
-
-def stationarity_new(ds, config):
-    """Calculates starionarity on sub-intervals of a sixth of the length of the original window"""
-
-    # config
-    window = config["window"]
-
-    # define window of sub intervals
-    sub_window = pd.to_timedelta(window) / 6
-        
-    #resample to actual avg. window    
-    ds_groups = ds.resample(time = window, closed = "right", label = "right")
-    stat = []
-
-    for label, group in ds_groups:
-        
-        # block covariance
-        group_cov = calc_cov_new_mean(group).assign_coords(time=label)
-        # divide in sub-samples
-        sub_groups = group.resample(time=sub_window, label = "right", 
-                                    closed = "right")
-        sub_group_cov = []
-        # stats for each subsample
-        for lab, sub_group in sub_groups:
-            sub_group_cov.append(calc_cov_new_mean(sub_group))
-        # mean between subsamples
-        sub_group_cov = (
-            xr.concat(sub_group_cov, dim="time")
-            .mean(dim="time")
-            .assign_coords(time=label)
-        )
-        # stationarity tests
-        #stat.append(100 * (group_cov - sub_group_cov) / group_cov)
-        stat.append(100 * np.abs((group_cov - sub_group_cov) / group_cov))
-
-    return xr.concat(stat, dim="time").rename(dict(U="statU", uw="statUW", wT="statWT"))
 
 
 

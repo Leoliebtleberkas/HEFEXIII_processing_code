@@ -16,13 +16,14 @@ os.chdir(r"C:\Users\leopo\PhD\glacier_space\HEFEXIII_processing_code\turbulence_
 import xarray as xr
 import numpy as np
 import pandas as pd
+import re
 import warnings
 from pathlib import Path
 import json
 from postprocess_helpers import (fill_gaps, double_rotation, 
                          calc_cov, make_time_regular,
                          fluxes_calculation, stationarity,
-                         stationarity_new, stationarity_new_mean)
+                         )
 from functions import get_fluctuations
 from MRD_functions import multiresolution
 from spectral_analysis import spectra_eps
@@ -34,7 +35,12 @@ from flux_correction_FUNCTIONS import correct_fluxes, add_dynamic_sensible_heat
 #helper functions
 os.chdir(r"C:\Users\leopo\PhD\glacier_space\HEFEXIII_processing_code\helper_functions")
 from planarfit_xr_functions import execute_planar_fit
+from quality_control import remove_fragmentary_data
 from postprocess_plots import plot_timeseries_multiple, plot_freq_spectra_timecolors
+from calculation_functions import (water_vapour_pressure_from_moistdensity,
+                                   specific_humidity_from_mixing_ratio,
+                                   dry_air_density,
+                                   mixing_ratio_from_watervapour)
 
 #%% turbulence postprocessing workflow
 # count nans
@@ -122,7 +128,13 @@ def main_postprocess(
     results = {}
     
     #check for and add missing timesteps --> will increase number of nans if 
-    ds = make_time_regular(ds)
+    need_regular_time = config.get("need_regular_time", False)
+    if need_regular_time:
+        ds = make_time_regular(ds)
+        
+    #safety check if there are windows with to many missing data points
+    ds = remove_fragmentary_data(ds, window = config["window"],
+                                 remove_threshold=0.1)
     
     # gap_filling
     ds, nan_perc = fill_gaps(ds, config, )
@@ -149,9 +161,6 @@ def main_postprocess(
         print("Proceed without rotation, only valid if data already rotated!")
         ds = ds
         rotation = None
-
-    #print("NaNs after rotation: ")
-    #nan_counter(ds)
     
     # fluxes calculation
     fluxes, fluctuations = fluxes_calculation(ds, config)
@@ -212,9 +221,9 @@ def main_postprocess(
     fluxes = fluxes.where(fluxes.meanU > 0)
     
     #flux corrections
-    if any(v in ds.data_vars for v in ["q", "rho_v", "wv"]): 
-        print("Do flux corrections for H and LE...")
-        fluxes = correct_fluxes(fluxes)
+    #if any(v in ds.data_vars for v in ["q", "rho_v", "wv"]): 
+    #    print("Do flux corrections for H and LE...")
+    #    fluxes = correct_fluxes(fluxes)
     
     results["fluxes"] = fluxes
 
@@ -223,124 +232,384 @@ def main_postprocess(
    
     return results
 
-#results = main_postprocess(ds_test, config)
-#%% call for all data and every averaging intervall
-folder = Path(r"D:\HEFEXIII\Tower\L3\no_sectorwise")
+#%% setup and call all possibilities
+folder_L3_secwise = Path(r"D:\HEFEXIII\Tower\L3\sectorwise_4sec\daily_files")
+folder_L3         = Path(r"D:\HEFEXIII\Tower\L3\no_sectorwise\daily_files")
+folder_L2         = Path(r"D:\HEFEXIII\Tower\L2\daily_files_qc")
 
-windows = ["30min"]
-#windows = ["2h", "30min", "5min", "1min"]
+windows    = ["30min"]#, "1min"]
+test_date  = "2025-08-25"
+date_pattern = r"\d{4}-\d{2}-\d{2}"
+savepath   = Path(r"D:\HEFEXIII\Tower\turbulence_processed")
+
+# --- define the three processing runs ---
+
+run_configs = [
+    {
+        "folder":        folder_L2,
+        "ending":        "DR",
+        "file_patterns": {
+            
+            "smartflux": ("metek_L2_20Hz_smartflux", "20Hz"),
+            "metek":     ("metek_L2_20Hz",     "20Hz"),
+        },
+        "config_tmpl":   "config_{w}_smartflux_DR.txt",
+    },
+    
+    {
+        "folder":        folder_L3_secwise,
+        "ending":        "PF_secwise",
+        "file_patterns": {
+            "metek":     ("metek_L3_20Hz_30min",     "20Hz"),
+            "smartflux": ("smartflux_L3_20Hz_30min", "20Hz"),
+        },
+        "config_tmpl":   "config_{w}_smartflux.txt",
+    },
+    ]
+'''    
+    {
+        "folder":        folder_L2,
+        "ending":        "DR",
+        "file_patterns": {
+            "metek":     ("metek_L2_20Hz",     "20Hz"),
+            "smartflux": ("metek_L2_20Hz_smartflux", "20Hz"),
+        },
+        "config_tmpl":   "config_{w}_smartflux_DR.txt",
+    }
+    
+    ]
+
+,
+    {
+        "folder":        folder_L3,
+        "ending":        "PF",
+        "file_patterns": {
+            #"metek":     ("metek_L3_20Hz_30min",     "20Hz"),
+            "smartflux": ("smartflux_L3_20Hz_30min", "20Hz"),
+        },
+        "config_tmpl":   "config_{w}_smartflux.txt",
+    },
+    {
+        "folder":        folder_L2,
+        "ending":        "DR",
+        "file_patterns": {
+            #"metek":     ("test_L2_20Hz",     "20Hz"),
+            "smartflux": ("metek_L2_20Hz_smartflux", "20Hz"),
+        },
+        "config_tmpl":   "config_{w}_smartflux_DR.txt",
+    },
+]
+'''
+
+#%% processing function
+def process_turbulence(folder, ending, file_patterns, config_tmpl,
+                       windows, savepath, date_pattern, test_date=None):
+
+    for w in windows:
+        os.chdir(r"C:\Users\leopo\PhD\glacier_space\HEFEXIII_processing_code\turbulence_postprocessing")
+        c_file = config_tmpl.format(w=w)
+        with open(c_file, "r") as f:
+            config = json.load(f)
+
+        for sensor_key, (file_prefix, freq) in file_patterns.items():
+
+            # find matching daily files
+            if test_date is not None:
+                matched_files = sorted(
+                    f for f in folder.glob(f"{file_prefix}_{test_date}.nc")
+                )
+            else:
+                pattern = f"{file_prefix}_{date_pattern}.nc"
+                matched_files = sorted(
+                    f for f in folder.glob(f"{file_prefix}_*.nc")
+                    if re.fullmatch(pattern, f.name)
+                )
+
+            if not matched_files:
+                print(f"[{sensor_key} | {w}] No files found, skipping.")
+                continue
+
+            print(f"[{sensor_key} | {w}] {len(matched_files)} file(s) found.")
+
+            spectra_list = []
+            fluxes_list  = []
+
+            for f in matched_files:
+
+                date_str = re.search(date_pattern, f.name).group()
+                ds_day   = xr.open_dataset(f)
+                ds_day["time"] = ds_day.time.dt.round("1ms")
+                
+                #remove the 00:00 starting timestep if existing
+                #we are resampling with (...closed = "right, label = "right)
+                # 00:00 should therefore always be the last value of the day
+                window_td = pd.to_timedelta(config["window"])
+                t0 = pd.Timestamp(ds_day.time.values[0])
+
+                # if first timestap is 00:00 -->drop
+                if t0.value % window_td.value == 0:
+                    print(f"Dropping boundary point at {t0} (belongs to previous window)")
+                    ds_day = ds_day.isel(time=slice(1, None))
+                    
+
+                # compute moisture variables if base variables are present
+                if all(v in ds_day.data_vars for v in ["p", "rho_v", "Tair"]):
+                    print("calculate moisture variables!")
+                    if "e" not in ds_day.data_vars:
+                        ds_day["e"] = water_vapour_pressure_from_moistdensity(
+                            ds_day["rho_v"], ds_day["Tair"])
+                    if "wv" not in ds_day.data_vars:
+                        ds_day["wv"] = mixing_ratio_from_watervapour(
+                            ds_day["e"], ds_day["p"])
+                    if "q" not in ds_day.data_vars:
+                        ds_day["q"] = specific_humidity_from_mixing_ratio(ds_day["wv"])
+                    if "rho_d" not in ds_day.data_vars:
+                        ds_day["rho_d"] = dry_air_density(
+                            ds_day["p"], ds_day["e"], ds_day["Tair"])
+
+                if "q_calc" in ds_day.data_vars and "q" not in ds_day.data_vars:
+                    ds_day = ds_day.rename({"q_calc": "q"})
+
+                duration = (ds_day.time.max() - ds_day.time.min()).values
+                if duration < np.timedelta64(pd.to_timedelta(config["window"]), "ns"):
+                    print(f"Skipping {f.name}...less data than avg. window available")
+                    ds_day.close()
+                    continue
+
+                results    = main_postprocess(ds_day, config)
+
+                fluxes_day = results["stats"]
+
+                if ("wq" in fluxes_day.data_vars) and ("wrho_v" in fluxes_day.data_vars):
+                    print(f"applying SND and WPL correction for {date_str}")
+                    #if all needed mositure variables already present: use daily files
+                    if all(v in ds_day.data_vars for v in ["rho_v", "rho_ideal"]):
+                        ds_moisture = ds_day
+                    #otherwise it will be loaded internally
+                    else:
+                        ds_moisture = None
+                    fluxes_day = correct_fluxes(fluxes_day, ds_moisture = ds_moisture,
+                                                window=w, date_str=date_str)
+                else:
+                    print(f"no moisture variables for {date_str}, "
+                          f"calculating H with 1m smartflux density")
+                    fluxes_day["H"] = add_dynamic_sensible_heat(
+                        fluxes_day["wT"], date_str=date_str, window=w)
+                    
+                #close daily file when its not needed anymore --> save RAM
+                ds_day.close()
+
+                fluxes_list.append(fluxes_day)
+                spectra_list.append(results["spectra"])
+
+            if not fluxes_list:
+                print(f"[{sensor_key} | {w}] No valid days processed, skipping concat.")
+                continue
+
+            ds_fluxes  = xr.concat(fluxes_list,  dim="time")
+            ds_spectra = xr.concat(spectra_list, dim="time")
+
+            if "smartflux" in file_prefix:
+                filename_fluxes  = f"fluxes_{w}_smart_{ending}_{date_str}.nc"
+                filename_spectra = f"spectra_{w}_smart_{ending}_{date_str}.nc"
+            else:
+                filename_fluxes  = f"fluxes_{w}_{ending}_{date_str}.nc"
+                filename_spectra = f"spectra_{w}_{ending}_{date_str}.nc"
+
+            ds_fluxes.to_netcdf(savepath  / f"{w}_avg" / filename_fluxes)
+            ds_spectra.to_netcdf(savepath / f"{w}_avg" / filename_spectra)
+            print(f"[{sensor_key} | {w}] saved {filename_fluxes} and {filename_spectra}")
+
+
+#%% run all configurations
+for run in run_configs:
+    print(f"\n{'='*60}")
+    print(f"Processing: folder={run['folder'].name}  ending={run['ending']}")
+    print(f"{'='*60}")
+    process_turbulence(
+        folder        = run["folder"],
+        ending        = run["ending"],
+        file_patterns = run["file_patterns"],
+        config_tmpl   = run["config_tmpl"],
+        windows       = windows,
+        savepath      = savepath,
+        date_pattern  = date_pattern,
+        test_date     = test_date,
+    )
+#%% call for all data and every averaging intervall
+folder_L3_secwise = Path(r"D:\HEFEXIII\Tower\L3\sectorwise_4sec\daily_files")
+folder_L3 = Path(r"D:\HEFEXIII\Tower\L3\no_sectorwise\daily_files")
+folder_L2 = Path(r"D:\HEFEXIII\Tower\L2\daily_files_qc")
+
+#select correct folder
+folder = folder_L3_secwise
+
+#windows = ["30min"]
+windows = ["30min", "1min"]
+
+#file ending for results
+ending = "PF_secwise"
+
+# file patterns for the two sensor types, also needs to contain the data frequency
+#for planar fit
+file_patterns = {
+    "metek": ("metek_L3_20Hz_30min", "20Hz"),
+    "smartflux": ("smartflux_L3_20Hz_30min", "20Hz"),
+}
+#for double rotation
+#file_patterns = {
+#    "metek": ("metek_L2_20Hz", "20Hz"),
+#    "smartflux": ("metek_L2_20Hz_smartflux", "20Hz"),
+#}
+
+date_pattern = r"\d{4}-\d{2}-\d{2}"
+
+#test date if needed
+#test_date = None
+test_date = "2025-08-28"
 
 for w in windows:
     os.chdir(r"C:\Users\leopo\PhD\glacier_space\HEFEXIII_processing_code\turbulence_postprocessing")
     c_file = f"config_{w}_smartflux.txt"
-    #c_file = f"config_{w}_smartflux_simpledetrend.txt"
     with open(c_file, "r") as f:
         config = json.load(f)
-        
-    # --- old...Aubinet says 30min planar fit in general ---
-    #d_file_20 = fr"metek_L3_20Hz_{w}.nc"
-    #d_file_30 = fr"metek_L3_30Hz_{w}.nc"
-    #d_file_smart = fr"smartflux_L3_20Hz_{w}.nc"
-    # ---
-    #load 30 min planar fit files
-    d_file_20 = fr"metek_L3_20Hz.nc"
-    d_file_smart = fr"metek_L3_20Hz_smartflux.nc"
-    
-    #ds_20 = xr.open_dataset(folder / d_file_20)
-    #ds_30 = xr.open_dataset(folder / d_file_30)
-    #ds_smart = xr.open_dataset(folder / d_file_smart)
-    
-    #ds_20["time"] = ds_20.time.dt.round("1ms")
-    #ds_30["time"] = ds_30.time.dt.round("1ms")
-    #ds_smart["time"] = ds_smart.time.dt.round("1ms")
-    
-    #rename q_calc to q if only q_calc existing
-    #if "q_calc" in ds_smart.data_vars and "q" not in ds_smart.data_vars:
-    #    ds_smart = ds_smart.rename({"q_calc": "q"})
-    
-    #loop over datasets
-    #for ds, freq in zip([ds_20, ds_30], ["20Hz", "30Hz"]):
-    #for ds, freq in zip([ds_20, ds_smart], ["20Hz", "20Hz"]):
-    for file, freq in zip([d_file_20], ["20Hz"]):
-    
-        #read data
-        ds = xr.open_dataset(folder / file)
-        
-        #round time
-        ds["time"] = ds.time.dt.round("1ms")
-        
-        #rename q_calc to q if only q_calc existing
-        if "q_calc" in ds.data_vars and "q" not in ds.data_vars:
-            ds = ds.rename({"q_calc": "q"})
-            
-        #---- test time only ----
-        #ds = ds.sel(time = slice("2025-08-15 11:00", "2025-08-15 12:00"))
-        #ds = ds.sel(time = "2025-08-15")
-    
-        #empty storage lists
+
+    for sensor_key, (file_prefix, freq) in file_patterns.items():
+
+        # find all daily files for this sensor and window
+        if test_date is not None:
+            matched_files = sorted(
+                f for f in folder.glob(f"{file_prefix}_{test_date}.nc")
+            )
+        else:
+            pattern = f"{file_prefix}_30min_{date_pattern}.nc"
+            matched_files = sorted(
+                f for f in folder_L2.glob(f"{file_prefix}_30min_*.nc")
+                if re.fullmatch(pattern, f.name)
+            )
+
+        if not matched_files:
+            print(f"{sensor_key} No files found, skipping.")
+            continue
+
+        print(f"{sensor_key} {len(matched_files)} file(s) found.")
+
+        # empty storage lists
         spectra_list = []
         fluxes_list = []
-        stationarity_list = []
-        
-        #loop over days, otherwise crash
-        for label, ds_day in ds.resample(time="1D", label = "right", closed = "right"):
+
+        for f in matched_files:
             
-            #get rid of days where total data is less than the chosen window
+            # extract date string from filename
+            date_str = re.search(date_pattern, f.name).group()
+
+            # read daily file
+            ds_day = xr.open_dataset(f)
+
+            # round time
+            ds_day["time"] = ds_day.time.dt.round("1ms")
+            
+            #remove the 00:00 starting timestep if existing
+            #we are resampling with (...closed = "right, label = "right)
+            # 00:00 should therefore always be the last value of the day
+            window_td = pd.to_timedelta(config["window"])
+            t0 = pd.Timestamp(ds_day.time.values[0])
+
+            # if first timestap is 00:00 -->drop
+            if t0.value % window_td.value == 0:
+                print(f"Dropping boundary point at {t0} (belongs to previous window)")
+                ds_day = ds_day.isel(time=slice(1, None))
+            
+            #check if specific humidity or base variables for it exist and calculate if needed
+            #---- ATTENTION: FUNCTIONS USE FIXED DEFAULT UNITS. ERROR IF DATA HAS DIFFERENT
+            if all(v in ds_day.data_vars for v in ["p", "rho_v", "Tair"]):
+                
+                print("calculate moisture variables!")
+    
+                if "e" not in ds_day.data_vars:
+                    ds_day["e"] = water_vapour_pressure_from_moistdensity(ds_day["rho_v"], 
+                                                                          ds_day["Tair"])
+                if "wv" not in ds_day.data_vars:
+                    ds_day["wv"] = mixing_ratio_from_watervapour(ds_day["e"],
+                                                                 ds_day["p"])
+                if "q" not in ds_day.data_vars:
+                    ds_day["q"] = specific_humidity_from_mixing_ratio(ds_day["wv"])
+                if "rho_d" not in ds_day.data_vars:
+                    ds_day["rho_d"] = dry_air_density(ds_day["p"], 
+                                                      ds_day["e"], ds_day["Tair"])
+
+            # rename q_calc to q if only q_calc existing
+            if "q_calc" in ds_day.data_vars and "q" not in ds_day.data_vars:
+                ds_day = ds_day.rename({"q_calc": "q"})
+
+            # get rid of days where total data is less than the chosen window
             duration = (ds_day.time.max() - ds_day.time.min()).values
             if duration < np.timedelta64(pd.to_timedelta(config["window"]), "ns"):
-                print(f"Skipping {label}...less data when avg. window available")
+                print(f"Skipping {f.name}...less data than avg. window available")
+                ds_day.close()
                 continue
 
+            # store data_vars before processing for filename decision later
+            data_vars = ds_day.data_vars
+
             results = main_postprocess(ds_day, config)
-            
-            #save data
-            fluxes = results["stats"]
-            spectra = results["spectra"]
-            
-            #to list
-            fluxes_list.append(fluxes)
-            spectra_list.append(spectra)
-            
-        #free some storage, ve variables first
-        data_vars = ds.data_vars
-        del ds
-            
-        ds_fluxes = xr.concat(fluxes_list, dim = "time")
-        ds_spectra = xr.concat(spectra_list, dim = "time")
-        
-        #smartflux_path = Path(fr"D:\HEFEXIII\Tower\L3\no_sectorwise\smartflux_L3_20Hz_{w}.nc")
-        smartflux_path = Path(fr"D:\HEFEXIII\Tower\L3\no_sectorwise\metek_L3_20Hz_smartflux.nc")
-        #if Path.exists(smartflux_path):
-        #    ds_fluxes["H"] = add_dynamic_sensible_heat(ds_fluxes["wT"], 
-        #                                               smartflux_path, window=w)
-            
-        #do SND and WPL correction if neccessary moisture variables are avilabel
-        if ("wq" in ds_fluxes.data_vars) and ("wrho_v" in ds_fluxes.data_vars):
-            
-            print("applying SND and WPL correction")
-            ds_fluxes = correct_fluxes(ds_fluxes)
-            
-        else:
-            if Path.exists(smartflux_path):
-                print("no moisture variables found...",
-                      "dynamic sensible heat calculated with 1m density for all levels")
-                ds_fluxes["H"] = add_dynamic_sensible_heat(ds_fluxes["wT"], 
-                                                           smartflux_path, 
-                                                           window=w)
-            
-            
-        
+            ds_day.close()
+
+            # apply flux corrections per day
+            fluxes_day = results["stats"]
+
+            if ("wq" in fluxes_day.data_vars) and ("wrho_v" in fluxes_day.data_vars):
+                print(f"applying SND and WPL correction for {date_str}")
+                fluxes_day = correct_fluxes(fluxes_day, window=w, date_str=date_str)
+            else:
+                print(f"no moisture variables for {date_str}, "
+                      f"calculating H with 1m smartflux density")
+                fluxes_day["H"] = add_dynamic_sensible_heat(
+                    fluxes_day["wT"], date_str=date_str, window=w
+                )
+
+            # save to lists
+            fluxes_list.append(fluxes_day)
+            spectra_list.append(results["spectra"])
+
+        if not fluxes_list:
+            print(f"[{sensor_key} | {w}] No valid days processed, skipping concat.")
+            continue
+
+        # concatenate results
+        ds_fluxes = xr.concat(fluxes_list, dim="time")
+        ds_spectra = xr.concat(spectra_list, dim="time")
+
+        '''
+        # remove potential duplicate timestamps at day boundaries
+        _, idx_f = np.unique(ds_fluxes.time.values, return_index=True)
+        ds_fluxes = ds_fluxes.isel(time=idx_f)
+        _, idx_s = np.unique(ds_spectra.time.values, return_index=True)
+        ds_spectra = ds_spectra.isel(time=idx_s)
+        '''
+
+        # determine output filenames
         savepath = Path(r"D:\HEFEXIII\Tower\turbulence_processed")
+        
+        #ending for rotation method
+        if ending is None:
+            if config["rotation"] == "double_rotation":
+                ending = "DR"
+            elif config["rotation"] == "planar_fit":
+                ending = "PF"
+            else:
+                ending = "PF"
+                print("No rotation method given, save files with suffix _PF")
 
-        filename_fluxes = f"fluxes_{w}_gauss.nc"
-        filename_spectra = f"spectra_{w}_gauss.nc"
-        filename_stationarity = f"stationarity_{w}_gauss.nc"
-        if "q" in data_vars:
-            filename_fluxes = f"fluxes_{w}_smart_gauss.nc"
-            filename_spectra = f"spectra_{w}_smart_gauss.nc"
-            filename_stationarity = f"stationarity_{w}_smart_gauss.nc"
+        if "smartflux" in file_prefix:
+            filename_fluxes = f"fluxes_{w}_smart_{ending}_{date_str}.nc"
+            filename_spectra = f"spectra_{w}_smart_{ending}_{date_str}.nc"
+        else:
+            filename_fluxes = f"fluxes_{w}_{ending}_{date_str}.nc"
+            filename_spectra = f"spectra_{w}_{ending}_{date_str}.nc"
 
-        ds_fluxes.to_netcdf(savepath / fr"{w}_avg" / filename_fluxes)
-        ds_spectra.to_netcdf(savepath / fr"{w}_avg" / filename_spectra)
+        ds_fluxes.to_netcdf(savepath / f"{w}_avg" / filename_fluxes)
+        ds_spectra.to_netcdf(savepath / f"{w}_avg" / filename_spectra)
+        print(f"[{sensor_key} | {w}] saved {filename_fluxes} and {filename_spectra}")
 
         

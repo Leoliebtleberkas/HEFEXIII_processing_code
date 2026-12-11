@@ -1,0 +1,32 @@
+========================================
+  PF_30min
+========================================
+
+  H:
+    height   0.5:  mean =   -13.8828  |  median =    -9.8179
+    height   1.0:  mean =    -8.6038  |  median =    -7.5947
+    height   3.0:  mean =   -10.9548  |  median =    -7.0531
+    height   5.0:  mean =   -10.0552  |  median =    -6.8662
+    height   8.5:  mean =   -10.1795  |  median =    -6.5940
+
+  uw:
+    height   0.5:  mean =    -0.0049  |  median =    -0.0041
+    height   1.0:  mean =    -0.0022  |  median =    -0.0014
+    height   3.0:  mean =     0.0014  |  median =     0.0026
+    height   5.0:  mean =     0.0057  |  median =     0.0056
+    height   8.5:  mean =     0.0077  |  median =     0.0075
+
+  tke:
+    height   0.5:  mean =     0.0758  |  median =     0.0522
+    height   1.0:  mean =     0.0621  |  median =     0.0417
+    height   3.0:  mean =     0.2840  |  median =     0.2623
+    height   5.0:  mean =     0.2948  |  median =     0.2529
+    height   8.5:  mean =     0.3118  |  median =     0.2486
+
+  LE_corr:
+    height   0.5:  mean =        nan  |  median =        nan
+    height   1.0:  mean =        nan  |  median =        nan
+    height   3.0:  mean =        nan  |  median =        nan
+    height   5.0:  mean =        nan  |  median =        nan
+    height   8.5:  mean =        nan  |  median =        nan
+

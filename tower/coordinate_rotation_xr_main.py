@@ -5,7 +5,7 @@ Created on Tue Feb 24 09:30:25 2026
 @author: leopo
 
 The script can be divided in two parts:
-1. rotate wind data of meteks and gill in a carthesian coordinate system 
+1. rotate wind data of meteks and gill in a horizontal north-facing coordinate system 
    using tilt sensors and compasses and save that uncleaned. This data will be
    uses for planar fit rotation and turbulence postprocessing, where quality 
    control is done in a more accurate way (after the planar fit rotation)
@@ -44,7 +44,7 @@ metek_20Hz_smartflux = xr.open_dataset(filepath / metek_20Hz_smartflux)
 #metek_30Hz = xr.open_dataset(filepath / metek_30Hz)
 gill_1s = xr.open_dataset(filepath / gill_1s)
 
-#%% 30 Hz data get Pitch and Roll from 0.5 m metek
+#%% for 1 m get Pitch and Roll from 0.5 m metek
 metek_1m_interp = metek_20Hz[["Pitch", "Roll"]].sel(heights = 0.5).interp(
     time = metek_20Hz_smartflux.time)
 metek_20Hz_smartflux[["Pitch", "Roll"]] = (

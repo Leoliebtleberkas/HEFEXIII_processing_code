@@ -103,6 +103,8 @@ def detrend_runmean(ds, config):
     return ds_detrend, ds_runmean
 
 def detrend_old(ds, window):
+    '''Attention, does not work with NaNs in data
+    '''
     ds_groups = ds.resample(time=window, label = "right", 
                             closed = "right")
     group_list = []
@@ -125,19 +127,32 @@ def detrend(ds, window):
         detrended_heights = []
         for h in group.heights.values:
             group_h = group.sel(heights=h)
-            valid = group_h.dropna(dim="time", how="any")
             
-            if len(valid.time) < 2:
+            #variables without nan
+            valid_vars = [v for v in group_h.data_vars 
+                          if not group_h[v].isnull().any()]
+            
+            
+            if len(valid_vars) < 1:
                 detrended_heights.append(group_h * np.nan)
                 continue
             
-            detrended = valid.map(signal.detrend, type="linear", axis=0)
-            detrended = detrended.reindex(time=group_h.time)
+            # nur core_vars detrenden
+            detrended = group_h[valid_vars].map(signal.detrend, type="linear", axis=0)
+            
+            # variables with NaN are completely set to NaN --> otherwise
+            # would end up in (Co-)variances without detrending
+            for var in group_h.data_vars:
+                if var not in valid_vars:
+                    detrended[var] = group_h[var] * np.nan
+            
             detrended_heights.append(detrended)
         
+        #put together the heights
         group_list.append(xr.concat(detrended_heights, dim="heights"))
 
-    return xr.concat(group_list, dim='time')
+    #give back the concatenated groups
+    return xr.concat(group_list, dim="time")
 
 def detrend_finite(ds, window):
     """
