@@ -134,9 +134,10 @@ def get_additional_data(
     return ds_moisture
 
 
+
 #dynamic sensible heat flux
 def calc_dynamic_sensible_heat(
-        wT, air_density, cp = 1004
+        wT, air_density, cp = 1004.67
 ):
     H = air_density * cp * wT
     
@@ -221,7 +222,8 @@ def correct_fluxes(
 
 #helper function which adds dynamic sensible heat calculated with 1m data to other levels
 def add_dynamic_sensible_heat(
-        wT, date_str, window, var_total_air_density = "rho_ideal"
+        wT, date_str, window, var_total_air_density = "rho_ideal",
+        calc_specific_heat = False
 ):
     
     ds_smart = get_additional_data(date_str=date_str, window=window)
@@ -229,9 +231,22 @@ def add_dynamic_sensible_heat(
     if ds_smart is None:
         return xr.full_like(wT, np.nan)
     
-    #check spec. humidity units
-    if ds_smart["q"].mean() > 1:
-        ds_smart["q"] = ds_smart["q"] / 1000
+    if calc_specific_heat:
+        #check spec. humidity units
+        if "q" in ds_smart.data_vars:
+            if ds_smart["q"].mean() > 1:
+                ds_smart["q"] = ds_smart["q"] / 1000
+                
+                #calculate specific heat capacity
+                cp = calc_spec_heat(ds_smart["q"])
+                
+                cp_avg = cp.resample(time = window, label = "right",
+                                     closed = "right").mean()
+                cp_avg = cp_avg.reindex(time = wT.time).bfill(
+                    dim = "time").ffill(dim = "time")
+                cp_avg = cp_avg.squeeze()
+    else:
+        cp_avg = 1004.67 
     
     #check density units
     if ds_smart["rho_v"].mean() > 2:
@@ -251,16 +266,14 @@ def add_dynamic_sensible_heat(
         #calculate from moist and dry air_density
         rho = ds_smart["rho_v"] + ds_smart["rho_d"]
     
-    #specific heat
-    cp = calc_spec_heat(ds_smart["q"])
     
     #resample to window
     rho_avg = rho.resample(time = window, label = "right", closed = "right").mean()
     rho_avg = rho_avg.reindex(time = wT.time).bfill(dim = "time").ffill(dim = "time")
-    cp_avg = cp.resample(time = window, label = "right", closed = "right").mean()
-    cp_avg = cp_avg.reindex(time = wT.time).bfill(dim = "time").ffill(dim = "time")
+    rho_avg = rho_avg.squeeze()
+    
     
     #calculate dynamic heat flux
-    H = wT * rho_avg.squeeze() * cp_avg.squeeze()
+    H = wT * rho_avg * cp_avg
     
     return H

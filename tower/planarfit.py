@@ -400,7 +400,8 @@ def planar_fit_main(
             uvw3[:, s:e] = np.matmul(MM, block)
         
     #2. AVERAGING OVER WHOLE PERIOD --> ONE SINGLE ROTATION AROUND Z
-    #   TRY TO GET V_MEAN TO ZERO OVER WHOLE DATA  
+    #   TRY TO GET V_MEAN TO ZERO OVER WHOLE DATA 
+    #   ONLY VALID IF FLOW IS CONSTANTLY FROM ONE DIRECTION 
     else:
         
         #mean values to array for matrix multiplication
@@ -627,7 +628,7 @@ def execute_planar_fit(ds, averaging_intervall = "1min", sectors = None,
         del uvw3_all
                 
 #%%execute planar fit
-
+sectors = None
 filepath = Path(r"D:\HEFEXIII\Tower\L2\daily_files_qc")
 
 # Date pattern
@@ -683,5 +684,5 @@ for key, pattern in file_patterns.items():
 
         execute_planar_fit(ds, averaging_intervall = averaging_intervall, 
                            sectors = sectors,
-                           output_plot = Path(r"D:\HEFEXIII\plots\tower\planar_fit_planes\v2"),
-                           datapath = Path(r"D:\HEFEXIII\Tower\L3\sectorwise_4sec\daily_files"))
+                           output_plot = Path(r"D:\HEFEXIII\plots\tower\planar_fit_planes\v2\PF_uniform"),
+                           datapath = Path(r"D:\HEFEXIII\Tower\L3\no_sectorwise\daily_files"))

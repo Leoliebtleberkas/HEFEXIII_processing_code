@@ -229,8 +229,12 @@ def despiking_main(
     del ds_nan
     
     return ds, ds_spikes
+#%% save air density for later
+rho_ideal_list = []
+for ds in stor_dict["metek_L2_20Hz_smartflux"]:
+    rho_ideal_list.append(ds["rho_ideal"])
     
-    
+rho_ideal = xr.concat(rho_ideal_list, dim = "time")
 
 #%% settings for the height depending averaging windows and function call
 avg_window = {

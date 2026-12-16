@@ -237,14 +237,23 @@ folder_L3_secwise = Path(r"D:\HEFEXIII\Tower\L3\sectorwise_4sec\daily_files")
 folder_L3         = Path(r"D:\HEFEXIII\Tower\L3\no_sectorwise\daily_files")
 folder_L2         = Path(r"D:\HEFEXIII\Tower\L2\daily_files_qc")
 
-windows    = ["30min"]#, "1min"]
-test_date  = "2025-08-25"
+windows    = ["5min"]
+test_date  = None
 date_pattern = r"\d{4}-\d{2}-\d{2}"
 savepath   = Path(r"D:\HEFEXIII\Tower\turbulence_processed")
 
 # --- define the three processing runs ---
 
 run_configs = [
+    {
+        "folder":        folder_L3_secwise,
+        "ending":        "PF_secwise",
+        "file_patterns": {
+            "metek":     ("metek_L3_20Hz_30min",     "20Hz"),
+            "smartflux": ("smartflux_L3_20Hz_30min", "20Hz"),
+        },
+        "config_tmpl":   "config_{w}_smartflux.txt",
+    },
     {
         "folder":        folder_L2,
         "ending":        "DR",
@@ -255,51 +264,17 @@ run_configs = [
         },
         "config_tmpl":   "config_{w}_smartflux_DR.txt",
     },
-    
     {
-        "folder":        folder_L3_secwise,
-        "ending":        "PF_secwise",
+        "folder":        folder_L3,
+        "ending":        "PF",
         "file_patterns": {
             "metek":     ("metek_L3_20Hz_30min",     "20Hz"),
             "smartflux": ("smartflux_L3_20Hz_30min", "20Hz"),
         },
         "config_tmpl":   "config_{w}_smartflux.txt",
     },
-    ]
-'''    
-    {
-        "folder":        folder_L2,
-        "ending":        "DR",
-        "file_patterns": {
-            "metek":     ("metek_L2_20Hz",     "20Hz"),
-            "smartflux": ("metek_L2_20Hz_smartflux", "20Hz"),
-        },
-        "config_tmpl":   "config_{w}_smartflux_DR.txt",
-    }
     
     ]
-
-,
-    {
-        "folder":        folder_L3,
-        "ending":        "PF",
-        "file_patterns": {
-            #"metek":     ("metek_L3_20Hz_30min",     "20Hz"),
-            "smartflux": ("smartflux_L3_20Hz_30min", "20Hz"),
-        },
-        "config_tmpl":   "config_{w}_smartflux.txt",
-    },
-    {
-        "folder":        folder_L2,
-        "ending":        "DR",
-        "file_patterns": {
-            #"metek":     ("test_L2_20Hz",     "20Hz"),
-            "smartflux": ("metek_L2_20Hz_smartflux", "20Hz"),
-        },
-        "config_tmpl":   "config_{w}_smartflux_DR.txt",
-    },
-]
-'''
 
 #%% processing function
 def process_turbulence(folder, ending, file_patterns, config_tmpl,

@@ -137,4 +137,64 @@ def despike(
     return ds, nan_counter
 
 
+#%% binning
+def bin_uav_profiles(ds, bin_size=10, vars_to_bin=None):
+    """
+    Bins UAV profile data into altitude intervals and computes the mean.
+    Bins along the existing 'alt' dimension (AMSL).
+    Wind direction 'dir' is excluded and must be recomputed afterwards.
+
+    Parameters
+    ----------
+    ds : xr.Dataset
+        UAV dataset with dimensions (location, time, alt)
+    bin_size : float
+        Height bin size in meters AMSL (default: 10 m)
+    vars_to_bin : list or None
+        Variables to bin. Defaults to ["u", "v"] if None.
+    """
+
+    if vars_to_bin is None:
+        vars_to_bin = ["u", "v"]
+
+    # Prüfen ob alle angeforderten Variablen im Dataset vorhanden sind
+    missing = [v for v in vars_to_bin if v not in ds.data_vars]
+    if missing:
+        raise ValueError(f"Variables not found in dataset: {missing}")
+
+    alt = ds["alt"].values  # 1D, shape (alt,)
+
+    bin_edges = np.arange(
+        np.floor(alt.min() / bin_size) * bin_size,
+        np.ceil(alt.max() / bin_size) * bin_size + bin_size,
+        bin_size
+    )
+    bin_centers = bin_edges[:-1] + bin_size / 2
+
+    binned_vars = {}
+
+    for var in vars_to_bin:
+        data = ds[var].values  # (location, time, alt)
+
+        result = np.full(
+            (ds.dims["location"], ds.dims["time"], len(bin_centers)), np.nan
+        )
+
+        for k, (lo, hi) in enumerate(zip(bin_edges[:-1], bin_edges[1:])):
+            mask = (alt >= lo) & (alt < hi)
+            if mask.sum() > 0:
+                result[:, :, k] = np.nanmean(data[:, :, mask], axis=-1)
+
+        binned_vars[var] = xr.DataArray(
+            result,
+            dims=["location", "time", "alt"],
+            coords={
+                "location": ds.location,
+                "time": ds.time,
+                "alt": bin_centers,
+            },
+            attrs=ds[var].attrs,
+        )
+
+    return xr.Dataset(binned_vars)
 

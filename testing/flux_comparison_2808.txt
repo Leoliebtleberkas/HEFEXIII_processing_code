@@ -3,148 +3,148 @@
 ========================================
 
   H:
-    height   0.5:  mean =   -42.3118  |  median =   -41.5786
-    height   1.0:  mean =   -43.1685  |  median =   -41.7992
-    height   3.0:  mean =   -42.8352  |  median =   -38.0488
-    height   5.0:  mean =   -37.0189  |  median =   -31.2120
-    height   8.5:  mean =   -31.8812  |  median =   -26.9537
+    height   0.5:  mean =   -26.7726  |  median =   -22.8982
+    height   1.0:  mean =   -24.2010  |  median =   -19.4470
+    height   3.0:  mean =   -23.4803  |  median =   -16.4694
+    height   5.0:  mean =   -20.8419  |  median =   -13.5206
+    height   8.5:  mean =   -16.4128  |  median =    -9.8010
 
   uw:
-    height   0.5:  mean =    -0.0657  |  median =    -0.0505
-    height   1.0:  mean =    -0.0653  |  median =    -0.0480
-    height   3.0:  mean =    -0.0403  |  median =    -0.0293
-    height   5.0:  mean =    -0.0070  |  median =    -0.0072
-    height   8.5:  mean =     0.0084  |  median =    -0.0020
+    height   0.5:  mean =    -0.0202  |  median =    -0.0119
+    height   1.0:  mean =    -0.0151  |  median =    -0.0061
+    height   3.0:  mean =    -0.0040  |  median =     0.0023
+    height   5.0:  mean =     0.0066  |  median =     0.0054
+    height   8.5:  mean =     0.0140  |  median =     0.0068
 
   tke:
-    height   0.5:  mean =     0.7880  |  median =     0.5909
-    height   1.0:  mean =     0.8475  |  median =     0.6268
-    height   3.0:  mean =     0.9971  |  median =     0.7205
-    height   5.0:  mean =     0.9884  |  median =     0.7247
-    height   8.5:  mean =     1.0487  |  median =     0.7962
+    height   0.5:  mean =     0.2478  |  median =     0.1355
+    height   1.0:  mean =     0.2593  |  median =     0.1246
+    height   3.0:  mean =     0.3190  |  median =     0.1546
+    height   5.0:  mean =     0.3302  |  median =     0.1691
+    height   8.5:  mean =     0.3629  |  median =     0.1917
 
 ========================================
   PF_secwise_30min
 ========================================
 
   H:
-    height   0.5:  mean =   -43.7152  |  median =   -44.3537
-    height   1.0:  mean =   -45.2860  |  median =   -44.1525
-    height   3.0:  mean =   -55.7536  |  median =   -57.3613
-    height   5.0:  mean =   -51.2288  |  median =   -51.4323
-    height   8.5:  mean =   -48.1922  |  median =   -50.2992
+    height   0.5:  mean =   -27.1915  |  median =   -24.9168
+    height   1.0:  mean =   -24.8671  |  median =   -21.6689
+    height   3.0:  mean =   -32.2039  |  median =   -28.2002
+    height   5.0:  mean =   -32.4855  |  median =   -28.4835
+    height   8.5:  mean =   -28.9010  |  median =   -25.8916
 
   uw:
-    height   0.5:  mean =    -0.0646  |  median =    -0.0549
-    height   1.0:  mean =    -0.0653  |  median =    -0.0562
-    height   3.0:  mean =    -0.0344  |  median =    -0.0430
-    height   5.0:  mean =     0.0313  |  median =     0.0149
-    height   8.5:  mean =     0.0443  |  median =     0.0200
+    height   0.5:  mean =    -0.0202  |  median =    -0.0140
+    height   1.0:  mean =    -0.0155  |  median =    -0.0081
+    height   3.0:  mean =    -0.0073  |  median =    -0.0002
+    height   5.0:  mean =     0.0138  |  median =     0.0124
+    height   8.5:  mean =     0.0246  |  median =     0.0184
 
   tke:
-    height   0.5:  mean =     0.8978  |  median =     0.7827
-    height   1.0:  mean =     0.9649  |  median =     0.8328
-    height   3.0:  mean =     2.6662  |  median =     2.4126
-    height   5.0:  mean =     2.8142  |  median =     2.5488
-    height   8.5:  mean =     3.0635  |  median =     2.8302
+    height   0.5:  mean =     0.2811  |  median =     0.1828
+    height   1.0:  mean =     0.2951  |  median =     0.1778
+    height   3.0:  mean =     0.9689  |  median =     0.6783
+    height   5.0:  mean =     0.9992  |  median =     0.6864
+    height   8.5:  mean =     1.0736  |  median =     0.7332
 
 ========================================
   DR_1min
 ========================================
 
   H:
-    height   0.5:  mean =   -46.1901  |  median =   -44.9051
-    height   1.0:  mean =   -46.0170  |  median =   -44.0548
-    height   3.0:  mean =   -43.6810  |  median =   -38.2221
-    height   5.0:  mean =   -37.8208  |  median =   -31.9966
-    height   8.5:  mean =   -31.8243  |  median =   -26.8247
+    height   0.5:  mean =   -27.9249  |  median =   -24.2095
+    height   1.0:  mean =   -24.7686  |  median =   -20.1521
+    height   3.0:  mean =   -22.7621  |  median =   -15.7304
+    height   5.0:  mean =   -20.4657  |  median =   -13.1644
+    height   8.5:  mean =   -16.2304  |  median =    -9.5498
 
   uw:
-    height   0.5:  mean =    -0.0826  |  median =    -0.0623
-    height   1.0:  mean =    -0.0812  |  median =    -0.0586
-    height   3.0:  mean =    -0.0502  |  median =    -0.0341
-    height   5.0:  mean =    -0.0216  |  median =    -0.0131
-    height   8.5:  mean =    -0.0001  |  median =    -0.0043
+    height   0.5:  mean =    -0.0232  |  median =    -0.0139
+    height   1.0:  mean =    -0.0180  |  median =    -0.0077
+    height   3.0:  mean =    -0.0065  |  median =     0.0015
+    height   5.0:  mean =     0.0048  |  median =     0.0047
+    height   8.5:  mean =     0.0126  |  median =     0.0061
 
   tke:
-    height   0.5:  mean =     0.8128  |  median =     0.6008
-    height   1.0:  mean =     0.8582  |  median =     0.6397
-    height   3.0:  mean =     0.9882  |  median =     0.7043
-    height   5.0:  mean =     0.9713  |  median =     0.7185
-    height   8.5:  mean =     1.0236  |  median =     0.7710
+    height   0.5:  mean =     0.2481  |  median =     0.1342
+    height   1.0:  mean =     0.2537  |  median =     0.1191
+    height   3.0:  mean =     0.3012  |  median =     0.1432
+    height   5.0:  mean =     0.3072  |  median =     0.1553
+    height   8.5:  mean =     0.3369  |  median =     0.1772
 
 ========================================
   DR_30min
 ========================================
 
   H:
-    height   0.5:  mean =   -48.6356  |  median =   -49.6312
-    height   1.0:  mean =   -49.8140  |  median =   -46.9940
-    height   3.0:  mean =   -54.9054  |  median =   -52.5847
-    height   5.0:  mean =   -50.9718  |  median =   -49.0446
-    height   8.5:  mean =   -47.6092  |  median =   -48.9044
+    height   0.5:  mean =   -29.0433  |  median =   -26.6776
+    height   1.0:  mean =   -25.9689  |  median =   -23.2153
+    height   3.0:  mean =   -29.1774  |  median =   -24.3171
+    height   5.0:  mean =   -30.6129  |  median =   -25.6614
+    height   8.5:  mean =   -28.5996  |  median =   -24.5947
 
   uw:
-    height   0.5:  mean =    -0.0804  |  median =    -0.0653
-    height   1.0:  mean =    -0.0877  |  median =    -0.0665
-    height   3.0:  mean =    -0.0994  |  median =    -0.0939
-    height   5.0:  mean =    -0.0698  |  median =    -0.0656
-    height   8.5:  mean =    -0.0539  |  median =    -0.0683
+    height   0.5:  mean =    -0.0206  |  median =    -0.0141
+    height   1.0:  mean =    -0.0179  |  median =    -0.0094
+    height   3.0:  mean =    -0.0224  |  median =    -0.0075
+    height   5.0:  mean =    -0.0087  |  median =     0.0049
+    height   8.5:  mean =    -0.0044  |  median =     0.0087
 
   tke:
-    height   0.5:  mean =     0.9873  |  median =     0.8492
-    height   1.0:  mean =     1.0271  |  median =     0.8727
-    height   3.0:  mean =     3.3511  |  median =     2.9057
-    height   5.0:  mean =     3.4624  |  median =     3.0961
-    height   8.5:  mean =     3.7123  |  median =     3.4114
+    height   0.5:  mean =     0.3017  |  median =     0.1901
+    height   1.0:  mean =     0.3078  |  median =     0.1765
+    height   3.0:  mean =     1.3971  |  median =     0.9804
+    height   5.0:  mean =     1.4353  |  median =     0.9971
+    height   8.5:  mean =     1.5336  |  median =     1.0225
 
 ========================================
   PF_1min
 ========================================
 
   H:
-    height   0.5:  mean =   -53.5950  |  median =   -50.7889
-    height   1.0:  mean =   -45.3109  |  median =   -43.1959
-    height   3.0:  mean =   -46.4349  |  median =   -42.2830
-    height   5.0:  mean =   -39.7549  |  median =   -34.7967
-    height   8.5:  mean =   -34.0389  |  median =   -29.2083
+    height   0.5:  mean =   -33.0094  |  median =   -28.2165
+    height   1.0:  mean =   -24.7704  |  median =   -20.0662
+    height   3.0:  mean =   -24.2087  |  median =   -17.2496
+    height   5.0:  mean =   -22.0798  |  median =   -14.5621
+    height   8.5:  mean =   -17.6449  |  median =   -10.6515
 
   uw:
-    height   0.5:  mean =    -0.1023  |  median =    -0.0775
-    height   1.0:  mean =    -0.0812  |  median =    -0.0587
-    height   3.0:  mean =    -0.0493  |  median =    -0.0373
-    height   5.0:  mean =    -0.0063  |  median =    -0.0105
-    height   8.5:  mean =     0.0161  |  median =    -0.0018
+    height   0.5:  mean =    -0.0314  |  median =    -0.0197
+    height   1.0:  mean =    -0.0182  |  median =    -0.0085
+    height   3.0:  mean =    -0.0036  |  median =     0.0031
+    height   5.0:  mean =     0.0109  |  median =     0.0079
+    height   8.5:  mean =     0.0204  |  median =     0.0102
 
   tke:
-    height   0.5:  mean =     0.8491  |  median =     0.6333
-    height   1.0:  mean =     0.7804  |  median =     0.5907
-    height   3.0:  mean =     1.0337  |  median =     0.7536
-    height   5.0:  mean =     1.0234  |  median =     0.7614
-    height   8.5:  mean =     1.0768  |  median =     0.8150
+    height   0.5:  mean =     0.2619  |  median =     0.1455
+    height   1.0:  mean =     0.2452  |  median =     0.1210
+    height   3.0:  mean =     0.3143  |  median =     0.1534
+    height   5.0:  mean =     0.3212  |  median =     0.1669
+    height   8.5:  mean =     0.3518  |  median =     0.1906
 
 ========================================
   PF_30min
 ========================================
 
   H:
-    height   0.5:  mean =   -52.0982  |  median =   -50.6153
-    height   1.0:  mean =   -48.8645  |  median =   -47.3040
-    height   3.0:  mean =   -55.7259  |  median =   -56.0882
-    height   5.0:  mean =   -50.8797  |  median =   -50.3037
-    height   8.5:  mean =   -47.4640  |  median =   -51.3985
+    height   0.5:  mean =   -31.6704  |  median =   -29.3682
+    height   1.0:  mean =   -24.8487  |  median =   -21.9351
+    height   3.0:  mean =   -31.2757  |  median =   -27.8677
+    height   5.0:  mean =   -32.4716  |  median =   -29.1315
+    height   8.5:  mean =   -29.3282  |  median =   -25.6962
 
   uw:
-    height   0.5:  mean =    -0.0972  |  median =    -0.0805
-    height   1.0:  mean =    -0.0843  |  median =    -0.0741
-    height   3.0:  mean =    -0.0446  |  median =    -0.0471
-    height   5.0:  mean =     0.0447  |  median =     0.0238
-    height   8.5:  mean =     0.1031  |  median =     0.0801
+    height   0.5:  mean =    -0.0291  |  median =    -0.0192
+    height   1.0:  mean =    -0.0187  |  median =    -0.0094
+    height   3.0:  mean =    -0.0051  |  median =     0.0013
+    height   5.0:  mean =     0.0298  |  median =     0.0215
+    height   8.5:  mean =     0.0528  |  median =     0.0325
 
   tke:
-    height   0.5:  mean =     0.9039  |  median =     0.7428
-    height   1.0:  mean =     0.9682  |  median =     0.8790
-    height   3.0:  mean =     3.2146  |  median =     2.8116
-    height   5.0:  mean =     3.3461  |  median =     2.9761
-    height   8.5:  mean =     3.5842  |  median =     3.2592
+    height   0.5:  mean =     0.2855  |  median =     0.1826
+    height   1.0:  mean =     0.2943  |  median =     0.1708
+    height   3.0:  mean =     1.3753  |  median =     0.9850
+    height   5.0:  mean =     1.4132  |  median =     0.9981
+    height   8.5:  mean =     1.5089  |  median =     1.0319
 

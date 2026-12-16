@@ -14,6 +14,10 @@ import matplotlib.dates as mdates
 from pathlib import Path
 import os
 
+#add dynamic sensible heat calculation
+os.chdir(Path(r"C:\Users\leopo\PhD\glacier_space\HEFEXIII_processing_code\turbulence_postprocessing"))
+from flux_correction_FUNCTIONS import add_dynamic_sensible_heat
+
 #%%read data
 folderL1 = Path(r"D:\HEFEXIII\Tower\CR3000_l1")
 folderL2 = Path(r"D:\HEFEXIII\Tower\L2")
@@ -26,49 +30,15 @@ ds_tower_10min = xr.open_dataset(folderL2 / r"tower_10min_v2.nc")
 ds_tower_30min = xr.open_dataset(folderL2 / r"tower_30min_v2.nc")
 
 #flux data
-ds_flux20 = xr.open_dataset(folder_turbulence30min / r"fluxes_30min_DR_2025-09-01.nc")
-ds_fluxsmart = xr.open_dataset(folder_turbulence30min / r"fluxes_30min_smart_DR_2025-09-01.nc")
+ds_flux20 = xr.open_dataset(folder_turbulence30min / r"fluxes_30min_PF_secwise_2025-09-01.nc")
+ds_fluxsmart = xr.open_dataset(folder_turbulence30min / r"fluxes_30min_smart_PF_secwise_2025-09-01.nc")
 
 #%%correct for actually missing data and duplicate timesteps
-ds_flux20 = ds_flux20.where(ds_flux20["meanU"] != 0).sel(
-    time=~ds_flux20.get_index("time").duplicated(keep = "last"))
-ds_fluxsmart = ds_fluxsmart.where(ds_fluxsmart["meanU"] != 0).sel(
-    time=~ds_fluxsmart.get_index("time").duplicated(keep = "last"))
-
-#%% SMARTFLUX MOISTURE: manually kick out the second half of 27.08. --> 
-# too many error values for qality control
-# --- time range and height to mask ---
-mask_start = pd.Timestamp("2025-08-27 12:00")
-mask_end   = pd.Timestamp("2025-08-28 00:00")
-mask_height = 1
-
-time_mask = (ds_tower_1h.time >= mask_start) & (ds_tower_1h.time <= mask_end)
-
-# --- tower datasets: rho_v, q, RH at height 1m ---
-tower_vars = ["rho_v", "q", "RH"]
-
-for ds_tower in [ds_tower_1h, ds_tower_10min, ds_tower_30min]:
-    time_mask = (ds_tower.time >= mask_start) & (ds_tower.time <= mask_end)
-    for var in tower_vars:
-        if var in ds_tower.data_vars:
-            ds_tower[var] = ds_tower[var].where(
-                ~(time_mask & (ds_tower["heights"] == mask_height))
-            )
-
-# --- ds_fluxsmart: LE, LE_corr, and all vars containing lowercase 'q' ---
-time_mask_smart = (ds_fluxsmart.time >= mask_start) & (ds_fluxsmart.time <= mask_end)
-
-smart_vars = (
-    ["LE", "LE_corr"]
-    + [v for v in ds_fluxsmart.data_vars
-       if "q" in v and v != "QCnan"]   # lowercase q, exclude QCnan
-)
-
-for var in smart_vars:
-    if var in ds_fluxsmart.data_vars:
-        ds_fluxsmart[var] = ds_fluxsmart[var].where(
-            ~(time_mask_smart & (ds_fluxsmart["heights"] == mask_height))
-        )
+ds_flux20 = ds_flux20.where(ds_flux20["meanU"] != 0)#.sel(
+    #time=~ds_flux20.get_index("time").duplicated(keep = "last"))
+ds_fluxsmart = ds_fluxsmart.where(ds_fluxsmart["meanU"] != 0)#.sel(
+    #time=~ds_fluxsmart.get_index("time").duplicated(keep = "last"))
+    
 #%% directional constancy
 def calc_dc(
         u, v, wspeed = None
@@ -93,6 +63,12 @@ print(dc)
 dc = calc_dc(ds_tower_30min["u"], ds_tower_30min["v"])
 print(dc)
 
+
+#%% katabatic period at st art of campaign only
+ds_sub = ds_tower_30min.sel(time = slice(None, "2025-08-21"))
+
+dc_sub = calc_dc(ds_sub["u"], ds_sub["v"])
+print(dc_sub)
 #%%check avg. difference between corrected and uncorrected sensible heat:
 H = ds_fluxsmart["H"]
 H_corr = ds_fluxsmart["H_corr"]
@@ -133,7 +109,27 @@ for var in var_to_avg:
     print(avg)
     #print(median)
     
+#%% katabatic period only
+ds_flux_sub = ds_flux.sel(time = slice(None, "2025-08-21"))
 
+for var in var_to_avg:
+    valid_times = ds_flux_sub[var].notnull().all(dim = "heights")
+    
+    if var == "LE_corr":
+        #average
+        avg = ds_flux_sub[var].mean(dim = "time")
+        #median
+        median = ds_flux_sub[var].median(dim = "time")
+        
+        
+    else:
+        #average
+        avg = ds_flux_sub[var].where(valid_times).mean(dim = "time")
+        
+        #median
+        median = ds_flux_sub[var].where(valid_times).median(dim = "time")
+    
+    print(avg)
     
 #%% test RH correction
 fig, axs = plt.subplots(nrows = 2, figsize = (10, 4))
@@ -149,6 +145,9 @@ ds_flux_1h = ds_flux.resample(time = "1h", label = "right", closed = "right").me
 
 #%%
 ds_flux_1h = ds_flux.copy()
+
+#%% 
+ds_flux_1h = ds_flux_1h.sel(heights = [0.5, 1, 3])
 
 #%% plot timeseries overview
 #color dictionary
@@ -316,9 +315,9 @@ fig.legend(
 fig.tight_layout(pad = 0.8)
 
 #plt.show()
-plt.savefig(r"D:\HEFEXIII\plots\tower\overview_general\tower_overview_DR_KEEPLAST1h.png",
-            bbox_inches = "tight")
-plt.close()
+#plt.savefig(r"D:\HEFEXIII\plots\tower\overview_general\tower_overview_PF_secwise.pdf",
+#            bbox_inches = "tight")
+#plt.close()
 
 
 #%% ---------- Station Hintereis and im Hinteren Eis ----------
