@@ -98,7 +98,7 @@ def plot_timeheight(
     
     #contour1
     if contour_var1:
-        contour1_kwargs = plot_kwargs.contour1_kwargs
+        contour1_kwargs = plot_kwargs["contour1_kwargs"]
         contour1_levels = get_levels(data[contour_var1], 
                                      levels = contour1_kwargs["levels"],
                                      spacing = contour1_kwargs["spacing"],
@@ -113,7 +113,7 @@ def plot_timeheight(
     
     #contour2
     if contour_var2:
-        contour2_kwargs = plot_kwargs.contour2_kwargs
+        contour2_kwargs = plot_kwargs["contour2_kwargs"]
         contour2_levels = get_levels(data[contour_var2], 
                                      levels = contour2_kwargs["levels"],
                                      spacing = contour2_kwargs["spacing"],
@@ -138,7 +138,8 @@ def plot_timeheight(
     
     #filled contour plot
     contourf = filled_contour_plot(ax, x, y, data[filled_contour_var],
-                        cmap = contourf_kwargs["cmap"], levels = contourf_levels, norm = norm,
+                        cmap = contourf_kwargs["cmap"], levels = contourf_levels, 
+                        norm = norm,
                         extend=extend, zorder = 0)
     
     #add colorbar
@@ -154,6 +155,21 @@ def plot_timeheight(
         
     #below upper_lim, vertically only every second wind barb for better visibility
     upper_lim = 200
+    
+    
+    #add contour plot
+    if contour_var1 is not None:
+        if contour_var1 == "w":
+            w_1h = data[contour_var1].resample(time = "1h").mean()
+            countour_data = w_1h
+            y_c, x_c = np.meshgrid(data[height_var], w_1h.time)
+        else: 
+            contour_data = data[contour_var1]
+            y_c, x_c = np.meshgrid(data[height_var], data[contour_var1].time)
+            
+        contour_lines = contour_plot(ax, x_c, y_c, w_1h, levels = contour1_levels,
+                        color = contourcolor, alpha=1, 
+                        linestyle="solid",linewidth=2, projection = None, zorder=3)    
     
     
     #add wind barbs
@@ -310,6 +326,18 @@ def plot_timeheight(
     
     fig.tight_layout()
     #fig.tight_layout(rect=[0, 0, 1, 0.95])
+    
+    #add labels to contours:
+    if contour_var1 is not None:
+        
+        add_contourlabels(
+                ax, contour_lines, levels = contour1_levels,
+                color=contourcolor, labelfloat = labelfloat, zorder = 6,
+                manual=False, rightside_up = False, inline_spacing=0.2,
+                inline = True,
+                use_clabeltext=True, fontsize = 15, add_units = False, units = None
+        )
+    
     if plot_output:
         
         savestr = plot_output / f"{filled_contour_var}_{time_str}.{file_format}"

@@ -8,6 +8,7 @@ Created on Tue Sep  1 09:28:52 2026
 #import packages
 import xarray as xr
 import pandas as pd
+import numpy as np
 from pathlib import Path
 import os
 os.chdir(r"C:\Users\leopo\PhD\glacier_space\HEFEXIII_processing_code\Lidar")
@@ -39,17 +40,23 @@ sunrise_sunset = {
 
 #----settings horwind-----
 output_path = Path(r"D:\HEFEXIII\plots\Lidar\combined\case_study")
-plot_kwargs = {"fontsize": 15, "figsize":(14,7)}
+plot_kwargs = {"fontsize": 15, "figsize":(14,7), "contour1_kwargs": contour_kwargs}
 filled_contour_kwargs = {"levels":[0, 20], "spacing":1, 
                          "cbar_spacing":[0, 20], "label_spacing":5,#[0, 20],
                          "extend":"max", "calc_norm":"yes", "cmap":cmap_horwind#coolwarm
                          }
+#settings for w
+w_levels = np.arange(-1, 1.01, 0.5)
+w_levels = [-1, 1]
+contour_kwargs = {"levels": w_levels, "color": "darkred", "labelfloat": 1, 
+                  "spacing": 0.5, "label_spacing": 0.5, }
 
 plot_timeheight(ds_casestudy, height_var = "alt", filled_contour_var = "spd",
-            plot_output = output_path, file_format = "png",
+                contour_var1 = None, plot_kwargs = plot_kwargs,
+            plot_output = None, file_format = "png",
             barbs = True, barb_unit="m/s", pivot = "middle",
             timemarkers = timemarkers, sunrise_sunset = sunrise_sunset,
-            plot_kwargs = plot_kwargs, contourf_kwargs = filled_contour_kwargs,
+            contourf_kwargs = filled_contour_kwargs,
             ymin = 0, ymax = 1000, additional_info=True,
             barb_step_time = 6, barb_step_alt = 2)
 

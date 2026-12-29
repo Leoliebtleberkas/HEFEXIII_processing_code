@@ -3,6 +3,10 @@
 Created on Mon Feb  9 10:43:21 2026
 
 @author: leopo
+
+planarfit_windowmean: calculate sector-wise planar fit, where sector of 
+the respective window is determined by mean wind direction of the window.
+All Samples of one window get the same plane (b0, P) and yaw-angle.
 """
 
 #import packages
@@ -30,6 +34,7 @@ from calculation_functions import (water_vapour_pressure_from_moistdensity,
 sectors = {
     "0.5": [(5, 95), (95, 145), (145, 235), (235, 5)],
     "1": [(5, 95), (95, 145), (145, 235), (235, 5)],
+    "1.0": [(5, 95), (95, 145), (145, 235), (235, 5)],
     "3.0": [(5, 95), (95, 145), (145, 235), (235, 5)],
     "5.0": [(5, 95), (95, 145), (145, 235), (235, 5)],
     "8.5": [(5, 95), (95, 145), (145, 235), (235, 5)],
@@ -291,156 +296,139 @@ def get_gamma_rotation_M(
     return gamma, M
 
 
-#%% main function for planar fit
+#%% window-wise planar fit
 
-def planar_fit_main(
-        uvw_raw, averaging_intervall, height, output_plot = None
-):
-    '''
-    
+# minimum number of windows needed to solve for b0, b1, b2
+# (only the mathematical minimum, a robust plane needs far more windows)
+MIN_WINDOWS = 3
 
-    Parameters
-    ----------
-    uvw_raw : XARRAY DATAARRAY
-        contains u,v,w components, dimensions time, heights even if 1-d
-    averaging_intervall : STR
-        averaging intervall for the rotation
-    output_plot : STR / Path
-        output path for optional analysis plots. default = None
+def window_statistics(ds_h, window):
+    """ Mean wind per averaging window (t0, t0 + window], as in main.py.
+
     Returns
     -------
-    None.
+    raw   : (3, n_samples) unrotated u, v, w
+    edges : list of (start, end) sample indices of the windows
+    times : window labels (right edge)
+    means : (3, n_windows) mean over all samples --> wind direction and yaw
+    means0: (3, n_windows) mean over samples with speed > 1 m/s --> coefficients
+    """
+    raw = np.vstack([ds_h[k].values for k in ["u", "v", "w"]])
+    labels = ds_h.time.dt.round("1ms").dt.ceil(window).values
+    times, start = np.unique(labels, return_index=True)   # time has to be sorted
+    edges = list(zip(start, np.append(start[1:], labels.size)))
 
-    '''
-    #store time for later
-    times = uvw_raw.time.values
-    if averaging_intervall:
-        uvw_raw_mean = uvw_raw.copy().resample(time = averaging_intervall).mean()
-        edges = uvw_raw_mean.time.values
+    spd = np.sqrt((raw**2).sum(axis=0))
+    fast = spd > 1
+
+    means = np.full((3, times.size), np.nan)
+    means0 = np.full((3, times.size), np.nan)
+    for i, (s, e) in enumerate(edges):
+        block = raw[:, s:e]
+        for j in range(3):
+            if np.isfinite(block[j]).any():
+                means[j, i] = np.nanmean(block[j])
+        if fast[s:e].any():
+            means0[:, i] = block[:, fast[s:e]].mean(axis=1)
+
+    return raw, edges, times, means, means0
+
+
+def windows_in_sector(means, sector):
+    """ Boolean mask of the windows whose mean wind direction lies in the sector """
+    start, end = sector[0], sector[1]
+
+    if start == end:
+        raise ValueError("sector has zero width!!!")
+
+    #calculate wind direction of the window mean wind
+    wdir = wind_direction(means[0]*units("m/s"),
+                          means[1]*units("m/s")).m_as("degree")
+
+    #select windows - first limit included, second excluded
+    if start < end:
+        return (wdir >= start) & (wdir < end)
     else:
-        uvw_raw_mean = uvw_raw.copy().mean(dim = "time")
-    
-    
-    #only wind speed > 1 m/s for calculation of coefficients
-    spd = np.sqrt(uvw_raw["u"]**2 + uvw_raw["v"]**2 + uvw_raw["w"]**2)
-    uvw0 = uvw_raw.where(spd > 1, drop = True).copy()
-    #uvw0 = neglect_weak_wind(uvw_raw.copy())
+        return (wdir >= start) | (wdir < end)
 
-    #intervall mean for b coefficients
-    if averaging_intervall:
-        uvw0m = uvw0.resample(time = averaging_intervall).mean()
-    else:
-        #uvw0m = uvw0.mean()
-        uvw0m = uvw0
-    
-    #original dataset to DataArray for matrix calculations
-    uvw_raw = uvw_raw.to_array().values
-    
-    #get planar fit coefficients b0, b1, b2
-    bb = planar_fit_coefficients(uvw0m)
-    b0, b1, b2 = bb[0], bb[1], bb[2]
-    
-    #substract systematic offset from mean values directly
-    uvw_raw_mean["w"] -= b0
 
-    
-    #plot the plane through unrotated data, use a sample of 5000 points
-    if output_plot:
-        output_plot = output_plot / f"planarfit_{str(height).replace('.', '')}_xr.png"
-        
-        #select random points
-        random_idx = np.random.choice(len(uvw0.time), size=500, replace=False)
-        ds_sample = uvw0.isel(time=random_idx)
-        plot_pf_plane(ds_sample, 
-                      b0, b1, b2, output_plot)
-    
-            
-    #free RAM
-    del uvw0, uvw0m
-    
-    #get partial rotation matrix P (x and y axis rotation)
-    P, alpha, beta = get_rotation_matrix(bb)
-    
-    # substract systematic offset from raw values
-    uvw_raw[2] = uvw_raw[2] - b0
-    
-    #rotation around x and y --> wind data in streamline plane
-    uvw2 = np.matmul(P, uvw_raw)
+def print_window_count(stats, sectors):
+    print("\n" + "="*60)
+    print("number of windows per sector (by mean wind direction)")
+    print("="*60)
+    for height, (raw, edges, times, means, means0) in stats.items():
+        print(f"height {height}: {times.size} windows in total")
+        assigned = 0
+        for sec in sectors[height]:
+            in_sec = windows_in_sector(means, sec)
+            usable = in_sec & np.isfinite(means0).all(axis=0)
+            assigned += in_sec.sum()
+            print(f"  sector {str(sec):>10}: {in_sec.sum():5d} windows, "
+                  f"{usable.sum():5d} usable for the fit")
+        print(f"  not assigned     : {times.size - assigned:5d} windows")
+    print("="*60 + "\n")
 
-# ----- first step done -----
 
-    #rotation angle gamma
-    #2 APPROACHES FOR GLACIER SPACE: 
-        
-    #1. AVERAGING OVER SINGLE AVERAGING INTERVALLS (e.g. 30min)
-    #   ALWAYS ROTATE INTO THE MEAN WIND OF THE AVERAGING INTERVALL
-    if averaging_intervall:
-        
-        #mean values to array for matrix multiplication
-        uvw_raw_mean = uvw_raw_mean.to_array().values
-        #averaged partially rotated dataset for Gamma
-        uvw2_mean = np.matmul(P, uvw_raw_mean)
-        #get rotation angle Gamma
-        u_mean = uvw2_mean[0]
-        v_mean = uvw2_mean[1]
-        gamma, M = get_gamma_rotation_M(u_mean, v_mean)
-        
-        #Finally rotation around z
-        #target array
-        uvw3 = np.full_like(uvw2, np.nan)
-        
-        #get intervall indices 
-        idx = np.searchsorted(times, edges)
-        
-        #for loop for rotation
-        for ii in range(len(idx) - 1):
-            s, e = idx[ii], idx[ii+1]
-            MM = M[ii]
-            block = uvw2[:, s:e]
+def planar_fit_windowmean(
+        ds_h, stats, sectors_h, height, output_plot = None
+):
+    """ Planar fit for one height. Returns uvw3 (3, n_samples) in the original
+        time order. Windows without a fitted sector stay NaN.
+    """
+    raw, edges, times, means, means0 = stats
+    uvw3 = np.full_like(raw, np.nan)
+
+    for sec in sectors_h:
+        print(f"execute planar fit for sector {sec}")
+        in_sec = windows_in_sector(means, sec)
+        fit = in_sec & np.isfinite(means0).all(axis=0)
+
+        if fit.sum() < MIN_WINDOWS:
+            print(f"WARNING: only {fit.sum()} usable windows in sector {sec}"
+                  f" --> skip, {in_sec.sum()} windows stay NaN")
+            continue
+
+        #get planar fit coefficients b0, b1, b2 from the window means
+        uvw0m = xr.Dataset(
+            {k: ("time", means0[j, fit]) for j, k in enumerate(["u", "v", "w"])},
+            coords={"time": times[fit]}
+        )
+        bb = planar_fit_coefficients(uvw0m)
+        b0, b1, b2 = bb[0], bb[1], bb[2]
+
+        #plot the plane through unrotated data, use a sample of 500 points
+        if output_plot:
+            sec_name = f"{sec[0]}-{sec[1]}"
+            plot_file = output_plot / (f"planarfit_{str(height).replace('.', '')}"
+                                       f"_sector{sec_name}_xr.png")
+            candidates = np.concatenate(
+                [np.arange(*edges[i]) for i in np.where(fit)[0]])
+            candidates = candidates[np.sqrt((raw[:, candidates]**2).sum(axis=0)) > 1]
+            random_idx = np.random.choice(candidates,
+                                          size=min(500, candidates.size),
+                                          replace=False)
+            plot_pf_plane(ds_h.isel(time=random_idx), b0, b1, b2, plot_file)
+
+        #get partial rotation matrix P (x and y axis rotation)
+        P, alpha, beta = get_rotation_matrix(bb)
+
+        #one yaw angle per window, from the mean of ALL samples of the window
+        offset = np.array([0.0, 0.0, b0])
+        uvw2_mean = np.matmul(P, means[:, in_sec] - offset[:, None])
+        gamma, M = get_gamma_rotation_M(uvw2_mean[0], uvw2_mean[1])
+
+        #rotate every window of this sector as a whole
+        for MM, i in zip(M, np.where(in_sec)[0]):
+            s, e = edges[i]
+            #substract systematic offset, rotate around x and y, then around z
+            block = np.matmul(P, raw[:, s:e] - offset[:, None])
             uvw3[:, s:e] = np.matmul(MM, block)
-        
-    #2. AVERAGING OVER WHOLE PERIOD --> ONE SINGLE ROTATION AROUND Z
-    #   TRY TO GET V_MEAN TO ZERO OVER WHOLE DATA 
-    #   ONLY VALID IF FLOW IS CONSTANTLY FROM ONE DIRECTION 
-    else:
-        
-        #mean values to array for matrix multiplication
-        uvw_raw_mean = uvw_raw_mean.to_array().values
-        uvw2_mean = np.matmul(P, uvw_raw_mean)
-        
-        #get gamma (rotation angle around z) and rotation Matrix M
-        u_mean = uvw2_mean[0]
-        v_mean = uvw2_mean[1]
-        gamma, M = get_gamma_rotation_M(u_mean, v_mean) 
-    
-        #rotation around z axis
-        uvw3 = np.matmul(M[0], uvw2)
-    
+
+        print(f" planar fit for height {height} and sector {sec} done")
+
     return uvw3
 
 #%% helpers
-def merge_to_dataset_2sets(
-        uvw2, uvw3, uvw_raw
-):
-        
-    ds_uvw2 = xr.Dataset(
-        {"u": (("time",), uvw2[0, :]),
-         "v": (("time",), uvw2[1, :]),
-         "w": (("time",), uvw2[2, :])
-         },
-        coords={"time": uvw_raw.time}
-        )
-    
-    ds_uvw3 = xr.Dataset(
-        {"u": (("time",), uvw3[0, :]),
-         "v": (("time",), uvw3[1, :]),
-         "w": (("time",), uvw3[2, :])
-         },
-        coords={"time": uvw_raw.time}
-        )
-    
-    return ds_uvw2, ds_uvw3
-
 def merge_to_dataset(
         uvw3, uvw_raw
 ):
@@ -455,96 +443,41 @@ def merge_to_dataset(
     
     return ds_uvw3
 
-#%% select wind sector
-def select_sector(ds, sector):
-    start, end = sector[0], sector[1]
-    
-    if start == end:
-        raise ValueError("sector has zero width!!!")
-    
-    #calculate wind direction
-    wdir = wind_direction(ds["u"]*units("m/s"), 
-                          ds["v"]*units("m/s")).metpy.dequantify()
-    #wdir = (np.degrees(np.arctan2(ds["u"], ds["v"])) + 360) % 360
- 
-    #select data - first limit included, second excluded
-    if start < end:
-        cond = (wdir >= start) & (wdir < end)
-    else:
-        cond = (wdir >= start) | (wdir < end)
-
-    ds_sel = ds.where(cond, drop = True)
-    
-    
-    return ds_sel
-
-#%% execute planar fit
-#averaging_intervall = "30min"
-#for averaging_intervall in ["1min", "5min", "30min", "2h"]:
-#    print(f"planar fit rotation for avg. intervall {averaging_intervall}")
-def execute_planar_fit(ds, averaging_intervall = "1min", sectors = None,
+#%% main function which executes planar fit step by step and saves data
+def execute_planar_fit(ds, averaging_intervall = "30min", sectors = None,
                        output_plot = None, datapath = None, ret = None,
                        calculate_moisture_variables = False):
 
-        
-    #if averaging over whole data
-    if averaging_intervall == "whole_data":
-        averaging_intervall = None
-    
+    if not sectors:
+        raise ValueError("planarfit_windowmean needs wind sectors")
+    if averaging_intervall in [None, "whole_data"]:
+        raise ValueError("planarfit_windowmean needs an averaging intervall")
+
+    #window means for all heights first --> overview of windows per sector
+    stats = {}
+    for h in ds.heights:
+        ds_h = ds[["u", "v", "w"]].sel(heights = h)
+        stats[str(h.values)] = window_statistics(ds_h, averaging_intervall)
+    print_window_count(stats, sectors)
+
+    if output_plot:
+        os.makedirs(output_plot, exist_ok=True)
+
     #storage lists
     uvw3_list_height = []
     heights_list = list(ds.heights.values)
     for h in ds.heights:
         ds_h = ds[["u", "v", "w"]].sel(heights = h)
-        #select sector
-        if sectors:
-            sec_h = sectors[str(h.values)]
-            print(f"sectorwise planar fit for height {h.values}\n" 
-                  f" sectors are: {sec_h}")
-            
-            #sector lists
-            uvw3_sec_list = []
+        print(f"sectorwise planar fit for height {h.values}\n"
+              f" sectors are: {sectors[str(h.values)]}")
 
-            for sec in sec_h:
-                
-                print(f"execute planar fit for sector {sec}")
-                uvw_raw = select_sector(ds_h, sec)
-                print("sector selection done, execute planar fit")
-                
-                #check if there is any data at all
-                if uvw_raw.time.size == 0:
-                    print(f"No data from sector {sec} --> skip")
-                    continue
-                #call planar fit 
-                uvw3 = planar_fit_main(uvw_raw, 
-                                         averaging_intervall = averaging_intervall,
-                                         height=h.values,
-                                         output_plot = output_plot)
-                
-                print(f" planar fit for height {h.values} and sector {sec} done")
-                ds_uvw3_sec = merge_to_dataset(uvw3, uvw_raw)
-                #save to storage list
-                uvw3_sec_list.append(ds_uvw3_sec)
-                
-            #to one dataset for this height
-            ds_uvw3_height = xr.concat(uvw3_sec_list, dim = "time")
-            
-            #save to storage list for the datasets per height
-            uvw3_list_height.append(ds_uvw3_height)
-            
-                
-        else: 
-            uvw_raw = ds_h
-            uvw3 = planar_fit_main(uvw_raw, 
-                                     averaging_intervall = averaging_intervall,
+        uvw3 = planar_fit_windowmean(ds_h, stats[str(h.values)],
+                                     sectors[str(h.values)],
                                      height=h.values,
                                      output_plot = output_plot)
-            
-            ds_uvw3_height = merge_to_dataset(uvw3, uvw_raw)
 
-            #save to storage list
-            uvw3_list_height.append(ds_uvw3_height)
-        
+        uvw3_list_height.append(merge_to_dataset(uvw3, ds_h))
+
     #concatenate lists to dataset again
     #uvw2_all = xr.concat(uvw2_list_height, dim=pd.Index(heights_list, name="heights"))
     uvw3_all = xr.concat(uvw3_list_height, dim=pd.Index(heights_list, name="heights"))
@@ -591,11 +524,13 @@ def execute_planar_fit(ds, averaging_intervall = "1min", sectors = None,
     if datapath:
         os.makedirs(datapath, exist_ok=True)
     
-        # get time coordinate from dataset
-        time_coord = uvw3_all.time
+        # assign every sample to a day: a day covers (00:00, 24:00], so the
+        # sample at exactly midnight belongs to the previous day (consistent
+        # with the averaging windows in window_statistics)
+        day = (uvw3_all.time.dt.round("1ms") - np.timedelta64(1, "ms")).dt.date
     
         # iterate over unique days
-        for date, daily_data in uvw3_all.groupby(time_coord.dt.date):
+        for date, daily_data in uvw3_all.groupby(day):
             # format date as YYYY-MM-DD string to append to filename
             date_str = date.strftime("%Y-%m-%d")
     
@@ -628,7 +563,6 @@ def execute_planar_fit(ds, averaging_intervall = "1min", sectors = None,
         del uvw3_all
                 
 #%%execute planar fit
-sectors = None
 filepath = Path(r"D:\HEFEXIII\Tower\L2\daily_files_qc")
 
 # Date pattern
@@ -684,5 +618,6 @@ for key, pattern in file_patterns.items():
 
         execute_planar_fit(ds, averaging_intervall = averaging_intervall, 
                            sectors = sectors,
-                           output_plot = Path(r"D:\HEFEXIII\plots\tower\planar_fit_planes\v2\PF_uniform"),
-                           datapath = Path(r"D:\HEFEXIII\Tower\L3\no_sectorwise\daily_files"))
+                           output_plot = Path(r"D:\HEFEXIII\plots\tower\planar_fit_planes\v2\PF_windowmean"),
+                           datapath = Path(r"D:\HEFEXIII\Tower\L3\sectorwise_4sec\daily_files_windowmean"))
+

@@ -84,13 +84,17 @@ alt_min = alt_vals[valid_mask].min()
 # agl für alle Zeitschritte gleichzeitig zuweisen
 ds_center["agl"].loc[dict(location=loc)] = alt_vals - 3090#alt_min
 
-#%%
-cmap = plt.get_cmap("viridis_r")
-colors = cmap(np.linspace(0.05, 0.95, len(ds_center.location))) #-1 for casestuy because Q309 and F309 get same
-color_list = list(colors)
-#color_list.append(color_list[-1])
 
-#colors
+#%% custom colormap for profiles
+cmap = plt.get_cmap("viridis_r")
+t = np.array([0.13, 0.24, 0.48, 0.77, 1])
+colors = cmap(t)
+color_list = list(colors)
+#color_list.append("#2d1160")
+color_list.append("k")
+
+
+#%% plot
 color_dict = {}
 for i,loc in enumerate(ds_center.location):
     color_dict[str(loc.values)] = color_list[i]
@@ -107,7 +111,7 @@ xlim_dict = {"spd": None, "dir": 360, "temp": None, "qv": None}
 # dir wird automatisch aus gebinnten u/v berechnet
 bin_dict  = {"spd": 5, "dir": None, "temp": None, "qv": None}
 
-file_format = "pdf"
+file_format = "png"
 
 #time subset for paper
 paper_times = ["2025-08-09 03:00", "2025-08-10 03:00"]

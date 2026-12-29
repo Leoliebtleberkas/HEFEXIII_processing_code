@@ -89,16 +89,20 @@ def plot_uav_profiles_bin(
             if np.any(np.isfinite(plot_vals)):
                 if location == "F309":
                     linestyle = "dashed"
+                    marker = ">"
+                    s = 10
                 else:
                     linestyle = "solid"
+                    marker = "."
+                    s = 25
 
                 if var == "dir":
                     ax.scatter(plot_vals, y, color=uav_color_dict[location],
-                               label=location, s=10,
-                               marker=uav_marker_dict[location])
+                               label=location, s=s,
+                               marker=marker)#uav_marker_dict[location])
                 else:
                     ax.plot(plot_vals, y, color=uav_color_dict[location],
-                            label=location, linewidth=2, linestyle=linestyle)
+                            label=location, linewidth=3, linestyle=linestyle)
 
             ax.set_xlabel(var_dict[var], fontsize=fontsize)
             if var == "dir":

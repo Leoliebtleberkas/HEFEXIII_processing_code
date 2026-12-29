@@ -1,0 +1,91 @@
+############################################################
+#  Heights [0.5, 1.0] m  –  all pairs
+############################################################
+
+============================================================
+  PF vs DR  (30min)
+============================================================
+
+  H:
+    height   0.5:  RMSE =     3.4106  |  MedAD =     1.1808  |  nMAD =     nan %  (ref_mean =        nan)  |  n =   1044
+    height   1.0:  RMSE =     2.3004  |  MedAD =     0.8483  |  nMAD =     nan %  (ref_mean =        nan)  |  n =   1057
+
+  uw:
+    height   0.5:  RMSE =     0.0153  |  MedAD =     0.0029  |  nMAD =     nan %  (ref_mean =        nan)  |  n =   1057
+    height   1.0:  RMSE =     0.0123  |  MedAD =     0.0023  |  nMAD =     nan %  (ref_mean =        nan)  |  n =   1052
+
+  tke:
+    height   0.5:  RMSE =     0.0098  |  MedAD =     0.0010  |  nMAD =     nan %  (ref_mean =        nan)  |  n =   1059
+    height   1.0:  RMSE =     0.0061  |  MedAD =     0.0010  |  nMAD =     nan %  (ref_mean =        nan)  |  n =   1057
+
+============================================================
+  PF vs DR  (1min)
+============================================================
+
+  H:
+    height   0.5:  RMSE =     2.4992  |  MedAD =     1.3027  |  nMAD =     nan %  (ref_mean =        nan)  |  n =    549
+    height   1.0:  RMSE =     1.9647  |  MedAD =     1.0227  |  nMAD =     nan %  (ref_mean =        nan)  |  n =    337
+
+  uw:
+    height   0.5:  RMSE =     0.0061  |  MedAD =     0.0018  |  nMAD =     nan %  (ref_mean =        nan)  |  n =    372
+    height   1.0:  RMSE =     0.0040  |  MedAD =     0.0015  |  nMAD =     nan %  (ref_mean =        nan)  |  n =    132
+
+  tke:
+    height   0.5:  RMSE =     0.0109  |  MedAD =     0.0003  |  nMAD =     nan %  (ref_mean =        nan)  |  n =    583
+    height   1.0:  RMSE =     0.0130  |  MedAD =     0.0001  |  nMAD =     nan %  (ref_mean =        nan)  |  n =    305
+
+============================================================
+  PF: 30min vs 1min
+============================================================
+
+  H:
+    height   0.5:  RMSE =     1.8153  |  MedAD =     0.6577  |  nMAD =     nan %  (ref_mean =        nan)  |  n =    643
+    height   1.0:  RMSE =     2.0363  |  MedAD =     0.9492  |  nMAD =     nan %  (ref_mean =        nan)  |  n =    419
+
+  uw:
+    height   0.5:  RMSE =     0.0033  |  MedAD =     0.0004  |  nMAD =     nan %  (ref_mean =        nan)  |  n =    468
+    height   1.0:  RMSE =     0.0037  |  MedAD =     0.0004  |  nMAD =     nan %  (ref_mean =        nan)  |  n =    173
+
+  tke:
+    height   0.5:  RMSE =     0.0669  |  MedAD =     0.0122  |  nMAD =     nan %  (ref_mean =        nan)  |  n =    616
+    height   1.0:  RMSE =     0.0354  |  MedAD =     0.0081  |  nMAD =     nan %  (ref_mean =        nan)  |  n =    328
+
+============================================================
+  DR: 30min vs 1min
+============================================================
+
+  H:
+    height   0.5:  RMSE =     2.1253  |  MedAD =     0.7583  |  nMAD =     nan %  (ref_mean =        nan)  |  n =    550
+    height   1.0:  RMSE =     2.2452  |  MedAD =     1.1408  |  nMAD =     nan %  (ref_mean =        nan)  |  n =    353
+
+  uw:
+    height   0.5:  RMSE =     0.0096  |  MedAD =     0.0006  |  nMAD =     nan %  (ref_mean =        nan)  |  n =    437
+    height   1.0:  RMSE =     0.0105  |  MedAD =     0.0006  |  nMAD =     nan %  (ref_mean =        nan)  |  n =    188
+
+  tke:
+    height   0.5:  RMSE =     0.0591  |  MedAD =     0.0116  |  nMAD =     nan %  (ref_mean =        nan)  |  n =    590
+    height   1.0:  RMSE =     0.0410  |  MedAD =     0.0086  |  nMAD =     nan %  (ref_mean =        nan)  |  n =    313
+
+############################################################
+#  Heights [3.0, 5.0, 8.5] m  –  SPF vs DR (30min) only
+############################################################
+
+============================================================
+  PF vs DR  (30min)
+============================================================
+
+  H:
+    height   3.0:  RMSE =    13.2757  |  MedAD =     2.8958  |  nMAD =     nan %  (ref_mean =        nan)  |  n =    836
+    height   5.0:  RMSE =     8.2528  |  MedAD =     2.2584  |  nMAD =     nan %  (ref_mean =        nan)  |  n =    790
+    height   8.5:  RMSE =    10.6473  |  MedAD =     3.7857  |  nMAD =     nan %  (ref_mean =        nan)  |  n =    693
+
+  uw:
+    height   3.0:  RMSE =     0.0550  |  MedAD =     0.0106  |  nMAD =     nan %  (ref_mean =        nan)  |  n =    336
+    height   5.0:  RMSE =     0.0591  |  MedAD =     0.0068  |  nMAD =     nan %  (ref_mean =        nan)  |  n =    354
+    height   8.5:  RMSE =     0.0761  |  MedAD =     0.0133  |  nMAD =     nan %  (ref_mean =        nan)  |  n =    284
+
+  tke:
+    height   3.0:  RMSE =     0.0034  |  MedAD =     0.0006  |  nMAD =     nan %  (ref_mean =        nan)  |  n =    554
+    height   5.0:  RMSE =     0.0031  |  MedAD =     0.0006  |  nMAD =     nan %  (ref_mean =        nan)  |  n =    492
+    height   8.5:  RMSE =     0.0049  |  MedAD =     0.0004  |  nMAD =     nan %  (ref_mean =        nan)  |  n =    510
+

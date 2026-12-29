@@ -25,13 +25,13 @@ folderL3 = Path(r"D:\HEFEXIII\Tower\L3\no_sectorwise")
 folder_turbulence30min = Path(r"D:\HEFEXIII\Tower\turbulence_processed\30min_avg")
 
 #tower L2 data
-ds_tower_1h = xr.open_dataset(folderL2 / r"tower_1h_v2.nc")
-ds_tower_10min = xr.open_dataset(folderL2 / r"tower_10min_v2.nc")
-ds_tower_30min = xr.open_dataset(folderL2 / r"tower_30min_v2.nc")
+ds_tower_1h = xr.open_dataset(folderL2 / r"tower_1h.nc")
+ds_tower_10min = xr.open_dataset(folderL2 / r"tower_10min.nc")
+ds_tower_30min = xr.open_dataset(folderL2 / r"tower_30min.nc")
 
 #flux data
-ds_flux20 = xr.open_dataset(folder_turbulence30min / r"fluxes_30min_PF_secwise_2025-09-01.nc")
-ds_fluxsmart = xr.open_dataset(folder_turbulence30min / r"fluxes_30min_smart_PF_secwise_2025-09-01.nc")
+ds_flux20 = xr.open_dataset(folder_turbulence30min / r"fluxes_30min_PF_secwise.nc")
+ds_fluxsmart = xr.open_dataset(folder_turbulence30min / r"fluxes_30min_smart_PF_secwise.nc")
 
 #%%correct for actually missing data and duplicate timesteps
 ds_flux20 = ds_flux20.where(ds_flux20["meanU"] != 0)#.sel(
@@ -83,53 +83,53 @@ ax.plot(ds_fluxsmart.time, ds_fluxsmart["H"].sel(heights = 1))
 ax.plot(ds_fluxsmart.time, ds_fluxsmart["H_corr"].sel(heights = 1), color = "r")
 
 #%%merge fluxes and get mean/median of some variables
-ds_flux = xr.merge([ds_flux20, ds_fluxsmart], join = "outer")
-
+ds_flux = xr.merge([ds_flux20, ds_fluxsmart], join="outer")
 
 # mean and median of important turbulence variables
 var_to_avg = ["H", "uw", "tke", "LE_corr"]
 
-for var in var_to_avg:
-    valid_times = ds_flux[var].notnull().all(dim = "heights")
-    
-    if var == "LE_corr":
-        #average
-        avg = ds_flux[var].mean(dim = "time")
-        #median
-        median = ds_flux[var].median(dim = "time")
-        
-        
-    else:
-        #average
-        avg = ds_flux[var].where(valid_times).mean(dim = "time")
-        
-        #median
-        median = ds_flux[var].where(valid_times).median(dim = "time")
-    
-    print(avg)
-    #print(median)
+output_path = r"D:\HEFEXIII\plots\tower\overview_general\flux_statistics.txt" 
+
+with open(output_path, "w", encoding="utf-8") as f:
+    for var in var_to_avg:
+        data = ds_flux[var]
+
+        # außer bei LE_corr nur Zeitschritte mit Daten auf allen Höhen verwenden
+        if var != "LE_corr":
+            data = data.where(data.notnull().all(dim="heights"))
+
+        stats = xr.Dataset({
+            "mean": data.mean(dim="time"),
+            "median": data.median(dim="time"),
+            "n": data.count(dim="time"),   # Anzahl verwendeter Werte je Höhe
+        })
+
+        text = f"===== {var} =====\n{stats.to_dataframe().to_string()}\n\n"
+        print(text)
+        f.write(text)
     
 #%% katabatic period only
 ds_flux_sub = ds_flux.sel(time = slice(None, "2025-08-21"))
 
-for var in var_to_avg:
-    valid_times = ds_flux_sub[var].notnull().all(dim = "heights")
-    
-    if var == "LE_corr":
-        #average
-        avg = ds_flux_sub[var].mean(dim = "time")
-        #median
-        median = ds_flux_sub[var].median(dim = "time")
-        
-        
-    else:
-        #average
-        avg = ds_flux_sub[var].where(valid_times).mean(dim = "time")
-        
-        #median
-        median = ds_flux_sub[var].where(valid_times).median(dim = "time")
-    
-    print(avg)
+output_path = r"D:\HEFEXIII\plots\tower\overview_general\flux_statistics_katabatic.txt" 
+
+with open(output_path, "w", encoding="utf-8") as f:
+    for var in var_to_avg:
+        data = ds_flux_sub[var]
+
+        # außer bei LE_corr nur Zeitschritte mit Daten auf allen Höhen verwenden
+        if var != "LE_corr":
+            data = data.where(data.notnull().all(dim="heights"))
+
+        stats = xr.Dataset({
+            "mean": data.mean(dim="time"),
+            "median": data.median(dim="time"),
+            "n": data.count(dim="time"),   # Anzahl verwendeter Werte je Höhe
+        })
+
+        text = f"===== {var} =====\n{stats.to_dataframe().to_string()}\n\n"
+        print(text)
+        f.write(text)
     
 #%% test RH correction
 fig, axs = plt.subplots(nrows = 2, figsize = (10, 4))
@@ -315,9 +315,9 @@ fig.legend(
 fig.tight_layout(pad = 0.8)
 
 #plt.show()
-#plt.savefig(r"D:\HEFEXIII\plots\tower\overview_general\tower_overview_PF_secwise.pdf",
-#            bbox_inches = "tight")
-#plt.close()
+plt.savefig(r"D:\HEFEXIII\plots\tower\overview_general\tower_overview_PF_secwise.pdf",
+            bbox_inches = "tight")
+plt.close()
 
 
 #%% ---------- Station Hintereis and im Hinteren Eis ----------

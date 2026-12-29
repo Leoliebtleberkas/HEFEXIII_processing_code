@@ -233,11 +233,11 @@ def main_postprocess(
     return results
 
 #%% setup and call all possibilities
-folder_L3_secwise = Path(r"D:\HEFEXIII\Tower\L3\sectorwise_4sec\daily_files")
+folder_L3_secwise = Path(r"D:\HEFEXIII\Tower\L3\sectorwise_4sec\daily_files_windowmean")
 folder_L3         = Path(r"D:\HEFEXIII\Tower\L3\no_sectorwise\daily_files")
 folder_L2         = Path(r"D:\HEFEXIII\Tower\L2\daily_files_qc")
 
-windows    = ["5min"]
+windows    = ["1min"]
 test_date  = None
 date_pattern = r"\d{4}-\d{2}-\d{2}"
 savepath   = Path(r"D:\HEFEXIII\Tower\turbulence_processed")
@@ -253,28 +253,30 @@ run_configs = [
             "smartflux": ("smartflux_L3_20Hz_30min", "20Hz"),
         },
         "config_tmpl":   "config_{w}_smartflux.txt",
-    },
-    {
-        "folder":        folder_L2,
-        "ending":        "DR",
-        "file_patterns": {
-            
-            "smartflux": ("metek_L2_20Hz_smartflux", "20Hz"),
-            "metek":     ("metek_L2_20Hz",     "20Hz"),
-        },
-        "config_tmpl":   "config_{w}_smartflux_DR.txt",
-    },
-    {
-        "folder":        folder_L3,
-        "ending":        "PF",
-        "file_patterns": {
-            "metek":     ("metek_L3_20Hz_30min",     "20Hz"),
-            "smartflux": ("smartflux_L3_20Hz_30min", "20Hz"),
-        },
-        "config_tmpl":   "config_{w}_smartflux.txt",
-    },
-    
+    }
     ]
+
+#    {
+#        "folder":        folder_L2,
+#        "ending":        "DR",
+#        "file_patterns": {
+#            
+#            "smartflux": ("metek_L2_20Hz_smartflux", "20Hz"),
+#            "metek":     ("metek_L2_20Hz",     "20Hz"),
+#        },
+#        "config_tmpl":   "config_{w}_smartflux_DR.txt",
+#    },
+#    {
+#        "folder":        folder_L3,
+#        "ending":        "PF",
+#        "file_patterns": {
+#            "metek":     ("metek_L3_20Hz_30min",     "20Hz"),
+#            "smartflux": ("smartflux_L3_20Hz_30min", "20Hz"),
+#        },
+#        "config_tmpl":   "config_{w}_smartflux.txt",
+#    },
+#    
+#    ]
 
 #%% processing function
 def process_turbulence(folder, ending, file_patterns, config_tmpl,
@@ -375,24 +377,24 @@ def process_turbulence(folder, ending, file_patterns, config_tmpl,
                 ds_day.close()
 
                 fluxes_list.append(fluxes_day)
-                spectra_list.append(results["spectra"])
+                #spectra_list.append(results["spectra"])
 
             if not fluxes_list:
                 print(f"[{sensor_key} | {w}] No valid days processed, skipping concat.")
                 continue
 
             ds_fluxes  = xr.concat(fluxes_list,  dim="time")
-            ds_spectra = xr.concat(spectra_list, dim="time")
+            #ds_spectra = xr.concat(spectra_list, dim="time")
 
             if "smartflux" in file_prefix:
-                filename_fluxes  = f"fluxes_{w}_smart_{ending}_{date_str}.nc"
-                filename_spectra = f"spectra_{w}_smart_{ending}_{date_str}.nc"
+                filename_fluxes  = f"fluxes_{w}_smart_{ending}.nc"
+                filename_spectra = f"spectra_{w}_smart_{ending}.nc"
             else:
-                filename_fluxes  = f"fluxes_{w}_{ending}_{date_str}.nc"
-                filename_spectra = f"spectra_{w}_{ending}_{date_str}.nc"
+                filename_fluxes  = f"fluxes_{w}_{ending}.nc"
+                filename_spectra = f"spectra_{w}_{ending}.nc"
 
             ds_fluxes.to_netcdf(savepath  / f"{w}_avg" / filename_fluxes)
-            ds_spectra.to_netcdf(savepath / f"{w}_avg" / filename_spectra)
+            #ds_spectra.to_netcdf(savepath / f"{w}_avg" / filename_spectra)
             print(f"[{sensor_key} | {w}] saved {filename_fluxes} and {filename_spectra}")
 
 

@@ -196,7 +196,7 @@ def setup_map(ax=None, extent=None):
         ax.set_extent(extent, crs=DATA_PROJ)
 
     # Country borders and coastlines
-    ax.add_feature(cfeature.BORDERS,   linewidth=1.0, edgecolor="black", zorder=3)
+    ax.add_feature(cfeature.BORDERS,   linewidth=1.0, edgecolor="gray", zorder=3)
     ax.add_feature(cfeature.COASTLINE, linewidth=0.8, edgecolor="black", zorder=3)
 
     # Land and ocean background
@@ -226,11 +226,41 @@ def setup_map(ax=None, extent=None):
     gl.xformatter    = LongitudeFormatter()
     gl.yformatter    = LatitudeFormatter()
     gl.xlocator      = mticker.FixedLocator(range(0, 25, 2))
-    gl.ylocator      = mticker.FixedLocator(range(42, 58, 2))
+    gl.ylocator      = mticker.FixedLocator(range(36, 58, 2))
     gl.xlabel_style  = {"size": FONTSIZE, "rotation": 0}
     gl.ylabel_style  = {"size": FONTSIZE}
 
     return fig, ax
+
+
+def crop_to_data(ax, lons, lats, n=500):
+    """
+    Restrict the map to the largest rectangle (in map projection coordinates)
+    that is completely covered by the regular lat/lon data grid, so that no
+    empty corners are visible. Intended for mid-latitude Northern Hemisphere
+    domains with a Lambert Conformal projection.
+    """
+    lon_min, lon_max = float(np.min(lons)), float(np.max(lons))
+    lat_min, lat_max = float(np.min(lats)), float(np.max(lats))
+    lon_line = np.linspace(lon_min, lon_max, n)
+    lat_line = np.linspace(lat_min, lat_max, n)
+
+    def project(lon, lat):
+        xyz = ax.projection.transform_points(DATA_PROJ, lon, lat)
+        return xyz[:, 0], xyz[:, 1]
+
+    west_x, _ = project(np.full(n, lon_min), lat_line)
+    east_x, _ = project(np.full(n, lon_max), lat_line)
+    x0, x1 = west_x.max(), east_x.min()
+
+    # only the parts of the southern/northern edge within [x0, x1] matter
+    south_x, south_y = project(lon_line, np.full(n, lat_min))
+    north_x, north_y = project(lon_line, np.full(n, lat_max))
+    y0 = south_y[(south_x >= x0) & (south_x <= x1)].max()
+    y1 = north_y[(north_x >= x0) & (north_x <= x1)].min()
+
+    ax.set_xlim(x0, x1)
+    ax.set_ylim(y0, y1)
 
 
 # ---------------------------------------------------------------------------
@@ -395,7 +425,7 @@ def add_wind_quiver(ax, u_field, v_field, density=6, ref_speed=10,
     # Place quiverkey inside axes
     ax.quiverkey(
         qv,
-        X=0.97, Y=0.95,
+        X=0.93, Y=0.95,
         U=ref_speed,
         label=f"{ref_speed} m/s",
         labelpos="N",
@@ -407,8 +437,8 @@ def add_wind_quiver(ax, u_field, v_field, density=6, ref_speed=10,
 
     # White background box covering both arrow and label (axes coordinates)
     box = FancyBboxPatch(
-        (0.94, 0.94),            # bottom-left corner (axes coords)
-        width=0.05, height=0.05, # wide enough for arrow + label
+        (0.89, 0.935),           # bottom-left corner (axes coords)
+        width=0.08, height=0.05, # wide enough for arrow + label
         boxstyle="square,pad=0.01",
         linewidth=0.5,
         edgecolor="gray",
@@ -639,7 +669,10 @@ def plot_weather_map(
     # --- Timestamp ---
     time_coord  = "time" if "time" in main_field.coords else "valid_time"
     actual_time = main_field[time_coord].values
-    add_timestamp(ax, actual_time)
+    #add_timestamp(ax, actual_time)
+
+    # --- Crop map to the area covered by data (after all plotting calls) ---
+    crop_to_data(ax, lons, lats)
 
     fig.tight_layout()
 
@@ -677,7 +710,7 @@ if __name__ == "__main__":
             contour_levels = 12,
             wind_density   = 15,
             marker         = True,      # HEF marker at default coordinates
-            filename       = f"era5_t_gph_wind_{level}hPa_20250810_00UTC.pdf",
+            filename       = f"era5_t_gph_wind_{level}hPa_20250810_00UTC.png",
         )
     
         plt.show()
